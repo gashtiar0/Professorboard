@@ -2,9 +2,9 @@ package app.professor.board;
 
 public final class Theme {
     public static final String[] IDS = {"light", "dark", "kurdistan", "professor", "amoled", "ocean", "aurora",
-            "sunsetglow", "gold", "rose", "purple", "sunset", "mint", "lavender", "coffee", "photo"};
+            "sunsetglow", "gold", "yellow", "rose", "purple", "sunset", "mint", "lavender", "coffee", "photo"};
     public static final String[] NAMES = {"ڕووناک", "تاریک", "کوردستان", "پرۆفیسۆر", "ڕەشی تەواو", "شینی دەریا",
-            "ئاسۆ", "ئاگر", "زێڕین", "پەمەیی", "مۆری شەو", "خۆرئاوابوون", "نەعنا", "گوڵاڵە", "قاوەیی", "وێنەی خۆت"};
+            "ئاسۆ", "ئاگر", "زێڕین", "زەرد و ڕەش", "پەمەیی", "مۆری شەو", "خۆرئاوابوون", "نەعنا", "گوڵاڵە", "قاوەیی", "وێنەی خۆت"};
 
     public final int bg, key, keyPressed, special, text, specialText, subText,
             enterBg, enterText, stripBg, stripText, accent, popupBg, pill, shadow;
@@ -12,6 +12,8 @@ public final class Theme {
     public int bgTop, bgBottom;
     /** Theme draws the user's own photo behind the keys. */
     public boolean photo;
+    /** Colour of number-row keys (0 = same as other keys). */
+    public int numKey;
 
     private Theme(int bg, int key, int keyPressed, int special, int text, int specialText, int subText,
                   int enterBg, int enterText, int stripText, int accent, int popupBg, int pill, int shadow) {
@@ -73,6 +75,12 @@ public final class Theme {
                 return new Theme(0xFF15120C, 0xFF2A241A, 0xFF3D3424, 0xFF1D1912, 0xFFF3E5C0, 0xFFE0CC98, 0xFFA8955F,
                         0xFFD4AF37, 0xFF1A1405, 0xFFE9D9A6, 0xFFD4AF37, 0xFF332B1E, 0xFF221D14, 0xFF000000)
                         .grad(0xFF221C12, 0xFF0F0D09);
+            case "yellow": {
+                Theme t = new Theme(0xFF000000, 0xFFF3E44E, 0xFFD9C93A, 0xFFFFFFFF, 0xFF111111, 0xFF111111, 0xFF6B5F10,
+                        0xFFFFFFFF, 0xFF111111, 0xFFF2F2F2, 0xFFF3E44E, 0xFFFFF8C4, 0xFF1E1E20, 0x00000000);
+                t.numKey = 0xFFE6A000;
+                return t;
+            }
             case "rose":
                 return new Theme(0xFFFCE4EC, 0xFFFFFFFF, 0xFFF8D2DF, 0xFFF8BBD0, 0xFF3E2731, 0xFF3E2731, 0xFF9C6B7E,
                         0xFFD81B60, 0xFFFFFFFF, 0xFF6D3A4F, 0xFFD81B60, 0xFFFFFFFF, 0xFFF8D0DD, 0xFFE3B3C4);

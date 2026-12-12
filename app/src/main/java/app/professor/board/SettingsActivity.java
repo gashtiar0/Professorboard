@@ -360,6 +360,7 @@ public class SettingsActivity extends Activity {
             boxes.add(cb);
             c3.addView(cb);
         }
+        toggle(c3, "ڕیزبەندیی کلاسیکی سۆرانی", "ڕیزی ژمارە لە سەرەوە و ٣ ڕیزی پیت، پیتەکانی تر بە دەستلێدانی درێژ", Prefs.SO_CLASSIC, false);
         toggle(c3, "گۆڕینی خۆکار بۆ لاتینی", "لە خانەی ئیمەیڵ، لینک و وشەی نهێنی", Prefs.SMART_LANG, true);
 
         // typing

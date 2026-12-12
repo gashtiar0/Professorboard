@@ -326,7 +326,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             l = "en";
             for (String x : langs) if (Layouts.isLatin(x)) { l = x; break; }
         }
-        base = Layouts.forLang(l, pNumRow, pKuDigits);
+        base = Layouts.forLang(l, pNumRow, pKuDigits, Prefs.b(this, Prefs.SO_CLASSIC, false));
         if (Prefs.b(this, Prefs.USE_SWAPS, true)) Layouts.applySwaps(base, Prefs.s(this, Prefs.SWAPS + l, ""));
         boolean hasSwaps = !Prefs.s(this, Prefs.SWAPS + l, "").isEmpty();
         if (hasSwaps) base.spaceName = base.spaceName + (Prefs.b(this, Prefs.USE_SWAPS, true) ? " · ڕیزبەندی من" : " · بنەڕەت");
@@ -1443,6 +1443,24 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 sizes.addView(b, lp);
             }
             list.addView(sizes);
+            TextView lt = label("ڕیزبەندیی پیتەکانی سۆرانی", 14, theme.text);
+            lt.setPadding(dp(4), dp(12), dp(4), dp(4));
+            list.addView(lt);
+            LinearLayout lrow = hbox();
+            String[] ln = {"پرۆفیسۆر (٤ ڕیز + Shift)", "کلاسیک (ڕیزی ژمارە + ٣ ڕیز)"};
+            for (int i = 0; i < 2; i++) {
+                final boolean classic = i == 1;
+                boolean on = Prefs.b(this, Prefs.SO_CLASSIC, false) == classic;
+                View b = tile(ln[i], null, on ? theme.accent : theme.key, on ? 0xFFFFFFFF : theme.text, 12.5f, v -> {
+                    Prefs.put(this, Prefs.SO_CLASSIC, classic);
+                    buildBase();
+                    showStyle(2);
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+                lp.setMargins(dp(2), 0, dp(2), 0);
+                lrow.addView(b, lp);
+            }
+            list.addView(lrow);
             optionRow(list, "قەڵەوی پیت (بۆڵد)", new String[]{"تەنک", "ئاسایی", "نیوە قەڵەو", "قەڵەو", "زۆر قەڵەو"},
                     new int[]{300, 400, 600, 750, 900}, pWeight, Prefs.LABEL_WEIGHT);
             optionRow(list, "بۆشایی نێوان دوگمەکان", new String[]{"نزیک", "ئاسایی", "دوور", "زۆر دوور"},

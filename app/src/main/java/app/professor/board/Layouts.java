@@ -12,7 +12,7 @@ import java.util.List;
  */
 public final class Layouts {
     public static final int SHIFT = -1, DEL = -2, ENTER = -3, SPACE = -4, SYM = -5, ABC = -6,
-            LANG = -7, EMOJI = -8, SYM2 = -9;
+            LANG = -7, EMOJI = -8, SYM2 = -9, PAD = -10;
 
     public static final class Key {
         public String label = "";
@@ -21,6 +21,8 @@ public final class Layouts {
         public String[] alts = new String[0];
         public float w = 1f;
         public String hintIcon = null;
+        /** Key belongs to a number row (some themes colour it differently). */
+        public boolean num;
         public final RectF r = new RectF();
     }
 
@@ -43,6 +45,15 @@ public final class Layouts {
             "ا¦آأإ س¦صث ش¦# د¦ذ ف¦ڤ گ¦غ ه¦ھحە ژ¦= ک¦ك ل¦ڵ ڵ¦ل",
             "{shift}§1.2 ز¦ضظذ خ¦غ ج¦& چ¦* ڤ¦! ب¦( ن¦) م¦/ ح¦ه ڕ¦ر {del}§1.2",
             "{sym}§1.5 ،¦,؛:«»\"- {lang} {space}§4.2 .¦؟!…:- {enter}§1.5"
+    };
+
+    // Sorani, classic arrangement: number row + 10 / 9 / 8 letters, missing letters on long-press
+    private static final String[] SO_CLASSIC = {
+            "1 2 3 4 5 6 7 8 9 0",
+            "ق و¦ۆؤ ە¦ه ر¦ڕ ت¦ط ی¦ێي ێ¦ی ئ¦ءع ۆ¦ؤ پ¦ث",
+            "{pad}§0.5 ا¦عآأ س¦شص د¦ذ ف¦ڤ گ¦غ ه¦حە ژ ک¦ك ل¦ڵ {pad}§0.5",
+            "{pad}§0.7 ز¦ضظ خ¦غ ج چ ڤ¦ف ب¦پ ن¦ڕ م¦ڵ {del}§1.3",
+            "{sym}§1.3 {lang} ،¦,؛:«»\"- {space}§4.4 .¦؟!…:- {enter}§1.3"
     };
 
     // Arabic diacritics and extra letters (Sorani / Arabic shift layer)
@@ -200,6 +211,10 @@ public final class Layouts {
     }
 
     public static KbLayout forLang(String lang, boolean numRow, boolean kuDigits) {
+        return forLang(lang, numRow, kuDigits, false);
+    }
+
+    public static KbLayout forLang(String lang, boolean numRow, boolean kuDigits, boolean classic) {
         KbLayout L = new KbLayout(lang);
         L.lang = lang;
         String[] rows;
@@ -226,10 +241,17 @@ public final class Layouts {
                 rows = EN; L.latin = true; L.spaceName = "English"; L.symLabel = "?123"; L.abcLabel = "ABC";
                 break;
         }
+        if (classic && "so".equals(lang)) {
+            rows = SO_CLASSIC;
+            numRow = false;
+            L.symLabel = "!#١";
+        }
         L.bottom = rows[rows.length - 1];
         boolean kd = kuDigits && !L.latin;
         if (numRow) L.rows.add(row("1 2 3 4 5 6 7 8 9 0", kd, false));
-        for (int i = 0; i < rows.length; i++) L.rows.add(row(rows[i], kd, !numRow && i == 0));
+        boolean hasDigitRow = rows[0].startsWith("1 2 3");
+        for (int i = 0; i < rows.length; i++) L.rows.add(row(rows[i], kd, !numRow && !hasDigitRow && i == 0));
+        if (numRow || hasDigitRow) for (Key k : L.rows.get(0)) k.num = true;
         fixLabels(L, L);
         if (!L.latin) {
             for (List<Key> r : L.rows) for (Key k : r) if (k.code == SHIFT) k.label = "◌َ";
@@ -390,6 +412,7 @@ public final class Layouts {
             case "lang": k.code = LANG; k.label = ""; k.hintIcon = "clip"; break;
             case "emoji": k.code = EMOJI; k.label = "☺"; break;
             case "zwnj": k.code = 0; k.text = "‌"; k.label = "نیوە"; break;
+            case "pad": k.code = PAD; k.label = ""; k.text = ""; break;
             default: k.code = 0; k.text = name; k.label = name; break;
         }
     }

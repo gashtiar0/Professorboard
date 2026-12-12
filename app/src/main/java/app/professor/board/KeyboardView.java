@@ -176,6 +176,7 @@ public class KeyboardView extends View {
         float bestD = Float.MAX_VALUE;
         for (List<Layouts.Key> row : layout.rows) {
             for (Layouts.Key k : row) {
+                if (k.code == Layouts.PAD) continue;
                 float dx = x < k.r.left ? k.r.left - x : (x > k.r.right ? x - k.r.right : 0);
                 float dy = y < k.r.top ? k.r.top - y : (y > k.r.bottom ? y - k.r.bottom : 0);
                 float d = dx * dx + dy * dy;
@@ -279,6 +280,7 @@ public class KeyboardView extends View {
         txt.setFakeBoldText(!variable && weight >= 600);
         for (List<Layouts.Key> row : layout.rows) {
             for (Layouts.Key k : row) {
+                if (k.code == Layouts.PAD) continue;
                 boolean special = isSpecial(k);
                 int col;
                 if (k == pressed && popAlts == null && menuItems == null) col = special ? theme.keyPressed : theme.keyPressed;
@@ -286,6 +288,7 @@ public class KeyboardView extends View {
                 else if (special) col = theme.special;
                 else col = theme.key;
                 if (k.code == Layouts.SHIFT && shift > 0 && layout.latin) col = theme.key;
+                if (k.num && theme.numKey != 0 && k != pressed) col = theme.numKey;
                 if (editMode && k == selectedKey) col = theme.accent;
                 keyR.set(k.r.left + gx, k.r.top + gy, k.r.right - gx, k.r.bottom - gy);
                 styledKey(canvas, keyR, col, k == pressed && popAlts == null && menuItems == null);

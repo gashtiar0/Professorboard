@@ -42,6 +42,7 @@ public final class Prefs {
     public static final String MY_PHRASES = "my_phrases";
     public static final String LABEL_WEIGHT = "label_weight";
     public static final String KEY_GAP = "key_gap";
+    public static final String SO_CLASSIC = "so_classic";
     public static final String SWAPS = "swaps_";
     public static final String USE_SWAPS = "use_swaps";
 
