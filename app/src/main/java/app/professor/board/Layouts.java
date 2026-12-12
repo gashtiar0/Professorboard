@@ -1,0 +1,266 @@
+package app.professor.board;
+
+import android.graphics.RectF;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Keyboard layouts. Each row is a space separated list of keys.
+ * A key is: main[¦alternates][§width]   e.g.  "ر¦ڕ"  or  "{space}§4"
+ * Every code point after ¦ is one long-press alternate.
+ */
+public final class Layouts {
+    public static final int SHIFT = -1, DEL = -2, ENTER = -3, SPACE = -4, SYM = -5, ABC = -6,
+            LANG = -7, EMOJI = -8, SYM2 = -9;
+
+    public static final class Key {
+        public String label = "";
+        public String text = "";
+        public int code = 0;
+        public String[] alts = new String[0];
+        public float w = 1f;
+        public final RectF r = new RectF();
+    }
+
+    public static final class KbLayout {
+        public final String id;
+        public final List<List<Key>> rows = new ArrayList<>();
+        public boolean latin;
+        public String spaceName = "";
+        public String symLabel = "?123";
+        public String abcLabel = "ABC";
+        public String lang = "";
+
+        KbLayout(String id) { this.id = id; }
+    }
+
+    // ───────────── Sorani (Kurdish phonetic arrangement) ─────────────
+    private static final String[] SO = {
+            "ق و¦ۆؤ ە¦هةھ ر¦ڕ ت¦ط ی¦يى ێ ئ¦ءأإ ۆ¦ؤ پ¦ث ع¦غ",
+            "ا¦آأإ س¦صث ش د¦ذ ف¦ڤ گ¦غ ه¦ھحە ژ ک¦ك ل¦ڵ ڵ¦ل",
+            "{shift}§1.2 ز¦ضظذ خ¦غ ج چ ڤ ب ن م ح¦ه ڕ¦ر {del}§1.2",
+            "{sym}§1.5 {lang} {emoji} ،¦؛:«»\"- {space}§4 .¦؟!…:- {enter}§1.5"
+    };
+
+    // Arabic diacritics and extra letters (Sorani / Arabic shift layer)
+    private static final String[] MARKS = {
+            "ً ٌ ٍ َ ُ ِ ّ ْ ٰ « »",
+            "ص ض ط ظ ث ذ ء أ إ آ ة",
+            "{shift}§1.2 ؤ ي ك ى ھ غ ـ {zwnj}§1.3 {del}§1.2"
+    };
+
+    // ───────────── Kurmanji / Kurdish Latin ─────────────
+    private static final String[] KU = {
+            "q w e¦êéèë r¦ř t y u¦ûüú i¦îíï o¦öóô p û",
+            "a¦âáàä s¦şß d f g¦ğ h¦ḧ j k l¦ł ş ê",
+            "{shift}§1.2 z x¦ẍ c¦ç ç v b n m î {del}§1.2",
+            "{sym}§1.5 {lang} {emoji} ,¦;:'\"- {space}§4 .¦?!…:- {enter}§1.5"
+    };
+
+    // ───────────── English ─────────────
+    private static final String[] EN = {
+            "q w e¦éèêë r t y u¦úüûù i¦íïîì o¦óöôò p",
+            "a¦áàâäã s¦ß d f g h j k l",
+            "{shift}§1.5 z x c¦çć v b n¦ñ m {del}§1.5",
+            "{sym}§1.5 {lang} {emoji} ,¦;:'\"- {space}§4 .¦?!…:- {enter}§1.5"
+    };
+
+    // ───────────── Arabic ─────────────
+    private static final String[] AR = {
+            "ض ص ث ق ف غ ع ه¦ة خ ح ج",
+            "ش س ي¦ى ب ل ا¦أإآ ت ن م ك¦گ ط",
+            "{shift}§1.2 ذ ء¦ئ ؤ ر ى ة و ز ظ د {del}§1.2",
+            "{sym}§1.5 {lang} {emoji} ،¦؛:«» {space}§4 .¦؟!…: {enter}§1.5"
+    };
+
+    private static final String[] SYM_LATIN = {
+            "1 2 3 4 5 6 7 8 9 0",
+            "@ #¦№ $¦€£¥¢₹ %¦‰٪ & -¦–—_ +¦± (¦<[{ )¦>]} /¦\\÷",
+            "{sym2}§1.4 *¦★†‡ \"¦“”«» '¦‘’‹› :¦؛ ;¦؛ !¦¡ ?¦¿؟ {del}§1.4",
+            "{abc}§1.5 {lang} ,¦، {space}§4 .¦… {enter}§1.5"
+    };
+
+    private static final String[] SYM_KU = {
+            "1 2 3 4 5 6 7 8 9 0",
+            "@ #¦№ $¦€£¥¢₹ ٪¦%‰ & -¦–—_ +¦± (¦<[{ )¦>]} /¦\\÷",
+            "{sym2}§1.4 *¦★†‡ «¦\"“” »¦'‘’ :¦: ؛¦; !¦¡ ؟¦?¿ {del}§1.4",
+            "{abc}§1.5 {lang} ،¦, {space}§4 .¦… {enter}§1.5"
+    };
+
+    private static final String[] SYM2 = {
+            "~ ` | • √ π ÷ × ¶ ∆",
+            "£ € ¥ ¢ ^ ° = { } \\",
+            "« » ؟ ؛ ٪ … – — ∞ ≠",
+            "{sym}§1.4 © ® ™ ✓ [ ] ☀ {del}§1.4",
+            "{abc}§1.5 {lang} < {space}§4 > {enter}§1.5"
+    };
+
+    private static final String[] NUMPAD = {
+            "1 2 3 -¦+*#",
+            "4 5 6 ,¦.",
+            "7 8 9 {del}",
+            "{abc} 0 .¦,+*/#() {enter}"
+    };
+
+    private Layouts() {}
+
+    public static boolean isLatin(String lang) {
+        return "ku".equals(lang) || "en".equals(lang);
+    }
+
+    public static String langShort(String lang) {
+        switch (lang) {
+            case "so": return "سۆرانی";
+            case "ku": return "Kurmancî";
+            case "ar": return "العربية";
+            default: return "English";
+        }
+    }
+
+    public static KbLayout forLang(String lang, boolean numRow, boolean kuDigits) {
+        KbLayout L = new KbLayout(lang);
+        L.lang = lang;
+        String[] rows;
+        switch (lang) {
+            case "so":
+                rows = SO; L.latin = false; L.spaceName = "کوردی · سۆرانی"; L.symLabel = "١٢٣"; L.abcLabel = "ئ ب";
+                break;
+            case "ku":
+                rows = KU; L.latin = true; L.spaceName = "Kurdî · Kurmancî"; L.symLabel = "?123"; L.abcLabel = "ABC";
+                break;
+            case "ar":
+                rows = AR; L.latin = false; L.spaceName = "العربية"; L.symLabel = "١٢٣"; L.abcLabel = "أ ب";
+                break;
+            default:
+                rows = EN; L.latin = true; L.spaceName = "English"; L.symLabel = "?123"; L.abcLabel = "ABC";
+                break;
+        }
+        boolean kd = kuDigits && !L.latin;
+        if (numRow) L.rows.add(row("1 2 3 4 5 6 7 8 9 0", kd, false));
+        for (int i = 0; i < rows.length; i++) L.rows.add(row(rows[i], kd, !numRow && i == 0));
+        fixLabels(L, L);
+        if (!L.latin) {
+            for (List<Key> r : L.rows) for (Key k : r) if (k.code == SHIFT) k.label = "◌َ";
+        }
+        return L;
+    }
+
+    /** Shift layer for Arabic-script layouts: diacritics and extra Arabic letters. */
+    public static KbLayout marks(KbLayout base, boolean kuDigits) {
+        KbLayout L = new KbLayout("marks");
+        L.lang = base.lang;
+        L.latin = false;
+        L.spaceName = base.spaceName;
+        for (String r : MARKS) L.rows.add(row(r, kuDigits, false));
+        // same bottom row as the base layout
+        String[] src = "ar".equals(base.lang) ? AR : SO;
+        L.rows.add(row(src[src.length - 1], kuDigits, false));
+        fixLabels(L, base);
+        for (List<Key> r : L.rows) for (Key k : r) if (k.code == SHIFT) k.label = base.abcLabel;
+        return L;
+    }
+
+    public static KbLayout symbols(KbLayout base, boolean kuDigits, int page) {
+        KbLayout L = new KbLayout(page == 2 ? "sym2" : "sym");
+        L.lang = base.lang;
+        L.latin = false;
+        L.spaceName = base.spaceName;
+        boolean kurdish = !base.latin;
+        String[] rows = page == 2 ? SYM2 : (kurdish ? SYM_KU : SYM_LATIN);
+        for (String r : rows) L.rows.add(row(r, kuDigits && kurdish, false));
+        fixLabels(L, base);
+        return L;
+    }
+
+    public static KbLayout numpad(KbLayout base) {
+        KbLayout L = new KbLayout("num");
+        L.lang = base.lang;
+        L.latin = false;
+        L.spaceName = base.spaceName;
+        for (String r : NUMPAD) L.rows.add(row(r, false, false));
+        fixLabels(L, base);
+        return L;
+    }
+
+    private static void fixLabels(KbLayout L, KbLayout base) {
+        for (List<Key> r : L.rows) {
+            for (Key k : r) {
+                if (k.code == SYM) k.label = base.symLabel;
+                else if (k.code == ABC) k.label = base.abcLabel;
+            }
+        }
+    }
+
+    private static String kuDigit(char latin) {
+        return String.valueOf((char) ('٠' + (latin - '0')));
+    }
+
+    static List<Key> row(String spec, boolean kuDigits, boolean digitAlts) {
+        List<Key> out = new ArrayList<>();
+        int idx = 0;
+        for (String raw : spec.split(" ")) {
+            String tok = raw;
+            if (tok.isEmpty()) continue;
+            Key k = new Key();
+            int wi = tok.indexOf('§');
+            if (wi > 0) {
+                k.w = Float.parseFloat(tok.substring(wi + 1));
+                tok = tok.substring(0, wi);
+            }
+            if (tok.length() > 2 && tok.charAt(0) == '{' && tok.charAt(tok.length() - 1) == '}') {
+                special(k, tok.substring(1, tok.length() - 1));
+                out.add(k);
+                continue;
+            }
+            String main = tok;
+            String altStr = "";
+            int ai = tok.indexOf('¦');
+            if (ai > 0) {
+                main = tok.substring(0, ai);
+                altStr = tok.substring(ai + 1);
+            }
+            final List<String> al = new ArrayList<>();
+            if (main.length() == 1 && main.charAt(0) >= '0' && main.charAt(0) <= '9') {
+                String ku = kuDigit(main.charAt(0));
+                if (kuDigits) {
+                    al.add(main);
+                    main = ku;
+                } else {
+                    al.add(ku);
+                }
+            } else if (digitAlts && idx < 10) {
+                char d = (char) ('0' + ((idx + 1) % 10));
+                al.add(kuDigits ? kuDigit(d) : String.valueOf(d));
+            }
+            int i = 0;
+            while (i < altStr.length()) {
+                int cp = altStr.codePointAt(i);
+                al.add(new String(Character.toChars(cp)));
+                i += Character.charCount(cp);
+            }
+            k.text = main;
+            k.label = Kurdish.isMark(main) ? "◌" + main : main;
+            k.alts = al.toArray(new String[0]);
+            out.add(k);
+            idx++;
+        }
+        return out;
+    }
+
+    private static void special(Key k, String name) {
+        switch (name) {
+            case "shift": k.code = SHIFT; k.label = "⇧"; break;
+            case "del": k.code = DEL; k.label = "⌫"; break;
+            case "enter": k.code = ENTER; k.label = "↵"; break;
+            case "space": k.code = SPACE; k.label = ""; k.text = " "; break;
+            case "sym": k.code = SYM; k.label = "?123"; break;
+            case "sym2": k.code = SYM2; k.label = "=\\<"; break;
+            case "abc": k.code = ABC; k.label = "ABC"; break;
+            case "lang": k.code = LANG; k.label = "🌐"; break;
+            case "emoji": k.code = EMOJI; k.label = "☺"; break;
+            case "zwnj": k.code = 0; k.text = "‌"; k.label = "نیوە"; break;
+            default: k.code = 0; k.text = name; k.label = name; break;
+        }
+    }
+}

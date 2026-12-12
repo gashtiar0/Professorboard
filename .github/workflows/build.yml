@@ -1,0 +1,52 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Fetch Kurdish font (Vazirmatn, SIL OFL)
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          curl -fsSL -o app/src/main/assets/fonts/Vazirmatn.ttf \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" \
+            || echo "::warning::font download failed; system font will be used"
+      - name: Build
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Professorboard-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Professorboard.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest Professorboard.apk --title "Professor Board" --notes "دوایین وەشانی کیبۆردی پرۆفیسۆر"
+      - name: Save build log on failure
+        if: failure()
+        run: |
+          cp build.log /tmp/build.log || echo "no log" > /tmp/build.log
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout --orphan build-log
+          git rm -rf -q . || true
+          cp /tmp/build.log build.log
+          git add -f build.log
+          git commit -q -m "build log"
+          git push -f origin build-log

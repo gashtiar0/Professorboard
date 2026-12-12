@@ -1,0 +1,414 @@
+package app.professor.board;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class SettingsActivity extends Activity {
+
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final int GREEN = 0xFF1E6B35;
+    private static final int RED = 0xFFED2024;
+    private static final int SUN = 0xFFFEBD11;
+
+    private LinearLayout root;
+    private TextView status;
+    private TextView step1, step2;
+    private Typeface font = Typeface.DEFAULT;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        try {
+            font = Typeface.createFromAsset(getAssets(), "fonts/Vazirmatn.ttf");
+        } catch (Exception e) {
+            font = Typeface.DEFAULT;
+        }
+        getWindow().setStatusBarColor(0xFF17552A);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFFF2F5F3);
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setPadding(0, 0, 0, dp(32));
+        sv.addView(root);
+        setContentView(sv);
+        build();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateStatus();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) updateStatus();
+    }
+
+    private int dp(float v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private GradientDrawable rounded(int color, float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
+    private TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setTypeface(font, bold ? Typeface.BOLD : Typeface.NORMAL);
+        return t;
+    }
+
+    private LinearLayout card(String title) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(rounded(Color.WHITE, 16));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setElevation(dp(1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        lp.setMargins(dp(14), dp(12), dp(14), 0);
+        root.addView(c, lp);
+        TextView t = text(title, 17, GREEN, true);
+        t.setPadding(0, 0, 0, dp(6));
+        c.addView(t);
+        return c;
+    }
+
+    private TextView bigButton(LinearLayout parent, String s, int bg, View.OnClickListener l) {
+        TextView t = text(s, 15, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(bg, 12));
+        t.setPadding(dp(12), dp(12), dp(12), dp(12));
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        lp.setMargins(0, dp(6), 0, dp(2));
+        parent.addView(t, lp);
+        return t;
+    }
+
+    private void toggle(LinearLayout parent, String label, String sub, String key, boolean def) {
+        Switch sw = new Switch(this);
+        sw.setText(label);
+        sw.setTextSize(15);
+        sw.setTypeface(font);
+        sw.setTextColor(0xFF1F2A22);
+        sw.setChecked(Prefs.b(this, key, def));
+        sw.setPadding(0, dp(8), 0, sub == null ? dp(8) : 0);
+        sw.setOnCheckedChangeListener((v, on) -> Prefs.put(this, key, on));
+        parent.addView(sw, new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (sub != null) {
+            TextView s = text(sub, 12.5f, 0xFF6B776F, false);
+            s.setPadding(0, 0, dp(4), dp(8));
+            parent.addView(s);
+        }
+    }
+
+    private void seek(LinearLayout parent, String label, String key, int min, int max, int def, String unit) {
+        TextView t = text("", 15, 0xFF1F2A22, false);
+        t.setPadding(0, dp(8), 0, 0);
+        parent.addView(t);
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(max - min);
+        int val = Prefs.i(this, key, def);
+        sb.setProgress(val - min);
+        t.setText(label + ":  " + Kurdish.toKuDigits(String.valueOf(val)) + " " + unit);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                int v = p + min;
+                t.setText(label + ":  " + Kurdish.toKuDigits(String.valueOf(v)) + " " + unit);
+                Prefs.put(SettingsActivity.this, key, v);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        parent.addView(sb, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void build() {
+        root.removeAllViews();
+
+        // header
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF17552A, 0xFF2A8C4A});
+        head.setBackground(g);
+        head.setPadding(dp(20), dp(26), dp(20), dp(22));
+        TextView sun = text("☀", 34, SUN, false);
+        head.addView(sun);
+        head.addView(text("Professor Board", 26, Color.WHITE, true));
+        head.addView(text("کیبۆردی کوردیی زیرەک · سۆرانی · کرمانجی · English · العربية", 13.5f, 0xFFDDEFE2, false));
+        root.addView(head);
+
+        // setup
+        LinearLayout c1 = card("دەستپێکردن");
+        status = text("", 14, 0xFF444444, false);
+        c1.addView(status);
+        step1 = bigButton(c1, "١. کیبۆردەکە چالاک بکە", GREEN,
+                v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
+        step2 = bigButton(c1, "٢. وەک کیبۆردی سەرەکی هەڵیبژێرە", RED, v -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showInputMethodPicker();
+        });
+        EditText test = new EditText(this);
+        test.setHint("لێرە تاقی بکەرەوە...");
+        test.setTypeface(font);
+        test.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        test.setMinLines(2);
+        test.setBackground(rounded(0xFFF0F3F1, 10));
+        test.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        tlp.setMargins(0, dp(10), 0, 0);
+        c1.addView(test, tlp);
+
+        // features overview
+        LinearLayout cf = card("تایبەتمەندییەکان");
+        String[] feats = {
+                "🔤 هەموو پیتەکانی سۆرانی ڕاستەوخۆ لەسەر کیبۆرد، و هێماکان بە دەستلێدانی درێژ",
+                "✍️ بە لاتینی بنووسە و بە کوردی دەربچێت (دوگمەی Aa→ئا)",
+                "🔄 گۆڕینی هەموو دەق لە لاتینییەوە بۆ کوردی و بە پێچەوانەوە",
+                "🛠 چاککردنی خۆکاری ك ي ة بۆ ک ی ە، و ڕ لە سەرەتای وشە",
+                "💡 پێشنیازی وشە و چاککردنی هەڵەی ل/ڵ، ر/ڕ، ی/ێ، و/ۆ",
+                "🧠 فێربوونی وشەکانی خۆت و وشەی دواتر",
+                "📋 کلیپبۆردی زیرەک لەگەڵ جێگیرکردن",
+                "⚡ کورتکراوە: چەند پیتێک دەبێتە ڕستەیەکی تەواو",
+                "👆 ڕاکێشانی دوگمەی بۆشایی بۆ جوڵاندنی نیشاندەر، و ⌫ بۆ سڕینەوەی وشە",
+                "📅 بەرواری کوردی (ساڵی کوردی) بە یەک دەستلێدان",
+                "🤚 دۆخی یەک دەست، ٥ ڕووکار، کیبۆردی ژمارە بۆ خانەی ژمارە",
+                "🔒 هیچ مۆڵەتی ئینتەرنێتی نییە؛ لە خانەی وشەی نهێنی هیچ فێرنابێت"
+        };
+        for (String f : feats) {
+            TextView t = text(f, 13.5f, 0xFF333333, false);
+            t.setPadding(0, dp(3), 0, dp(3));
+            cf.addView(t);
+        }
+
+        // appearance
+        LinearLayout c2 = card("ڕووکار");
+        RadioGroup rg = new RadioGroup(this);
+        String curTheme = Prefs.s(this, Prefs.THEME, "dark");
+        for (int i = 0; i < Theme.IDS.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(Theme.NAMES[i]);
+            rb.setTypeface(font);
+            rb.setTextSize(15);
+            rb.setId(1000 + i);
+            Theme th = Theme.get(Theme.IDS[i]);
+            GradientDrawable sw = new GradientDrawable();
+            sw.setColor(th.key);
+            sw.setStroke(dp(4), th.bg);
+            sw.setCornerRadius(dp(6));
+            sw.setSize(dp(26), dp(20));
+            rb.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, sw, null);
+            rb.setCompoundDrawablePadding(dp(10));
+            rg.addView(rb);
+            if (Theme.IDS[i].equals(curTheme)) rb.setChecked(true);
+        }
+        rg.setOnCheckedChangeListener((group, id) -> {
+            int i = id - 1000;
+            if (i >= 0 && i < Theme.IDS.length) Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
+        });
+        c2.addView(rg);
+        seek(c2, "بەرزی دوگمەکان", Prefs.KEY_H, 40, 70, 54, "dp");
+        toggle(c2, "ڕیزی ژمارە لە سەرەوە", null, Prefs.NUM_ROW, false);
+        toggle(c2, "پیشاندانی پیت لە کاتی داگرتن", null, Prefs.PREVIEW, true);
+        toggle(c2, "پیشاندانی هێمای دەستلێدانی درێژ", "پیتێکی بچووک لە گۆشەی دوگمە", Prefs.HINTS, true);
+        toggle(c2, "لەرینەوە", null, Prefs.VIBRATE, true);
+        seek(c2, "هێزی لەرینەوە", Prefs.VIB_MS, 5, 60, 18, "ms");
+        toggle(c2, "دەنگی دوگمە", null, Prefs.SOUND, false);
+
+        // languages
+        LinearLayout c3 = card("زمانەکان");
+        c3.addView(text("بە دوگمەی 🌐 لە نێوانیاندا بگۆڕە", 12.5f, 0xFF6B776F, false));
+        final String[] keys = {Prefs.LANG_SO, Prefs.LANG_KU, Prefs.LANG_EN, Prefs.LANG_AR};
+        final String[] names = {"کوردی · سۆرانی", "Kurdî · Kurmancî", "English", "العربية"};
+        final boolean[] defs = {true, true, true, false};
+        final List<CheckBox> boxes = new ArrayList<>();
+        for (int i = 0; i < keys.length; i++) {
+            final String k = keys[i];
+            CheckBox cb = new CheckBox(this);
+            cb.setText(names[i]);
+            cb.setTypeface(font);
+            cb.setTextSize(15);
+            cb.setChecked(Prefs.b(this, k, defs[i]));
+            cb.setOnCheckedChangeListener((v, on) -> {
+                if (!on) {
+                    int count = 0;
+                    for (CheckBox x : boxes) if (x.isChecked()) count++;
+                    if (count == 0) {
+                        v.setChecked(true);
+                        Toast.makeText(this, "لانیکەم یەک زمان پێویستە", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                }
+                Prefs.put(this, k, on);
+            });
+            boxes.add(cb);
+            c3.addView(cb);
+        }
+        toggle(c3, "گۆڕینی خۆکار بۆ لاتینی", "لە خانەی ئیمەیڵ، لینک و وشەی نهێنی", Prefs.SMART_LANG, true);
+
+        // typing
+        LinearLayout c4 = card("نووسین و زیرەکی");
+        toggle(c4, "ڕ ی خۆکار لە سەرەتای وشە", "لە سۆرانیدا ر لە سەرەتای وشە هەمیشە ڕ ە", Prefs.AUTO_R, true);
+        toggle(c4, "ژمارەی کوردی (١٢٣)", "لە کیبۆردی سۆرانی و عەرەبیدا", Prefs.KU_DIGITS, false);
+        toggle(c4, "پێشنیازی وشە", null, Prefs.SUGGEST, true);
+        toggle(c4, "فێربوونی وشەکانم", "تەنها لەسەر مۆبایلەکەت دەمێنێتەوە", Prefs.LEARN, true);
+        toggle(c4, "پیتی گەورەی خۆکار (لاتینی)", null, Prefs.AUTO_CAP, true);
+        toggle(c4, "دوو بۆشایی = خاڵ", null, Prefs.DOUBLE_SPACE, true);
+        toggle(c4, "مێژووی کلیپبۆرد", "شتی نهێنی (وەک وشەی نهێنی) پاشەکەوت ناکرێت", Prefs.CLIP_ON, true);
+        toggle(c4, "کورتکراوەکان", null, Prefs.SHORTCUTS_ON, true);
+
+        // shortcuts
+        buildShortcuts();
+
+        // dictionary
+        LinearLayout c6 = card("فەرهەنگی تایبەت");
+        TextView cnt = text("وشەی فێربوو: " + Kurdish.toKuDigits(String.valueOf(Dict.learnedCount(this))),
+                14, 0xFF444444, false);
+        c6.addView(cnt);
+        bigButton(c6, "سڕینەوەی هەموو وشە فێربووەکان", RED, v -> {
+            Dict.clearAll(this);
+            cnt.setText("وشەی فێربوو: ٠");
+            Toast.makeText(this, "سڕایەوە", Toast.LENGTH_SHORT).show();
+        });
+
+        // about
+        LinearLayout c7 = card("دەربارە");
+        c7.addView(text("Professor Board · وەشانی ١.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
+                + "دەستلێدانی درێژ لەسەر بۆشایی: گۆڕینی کیبۆرد · لەسەر 🌐: ڕێکخستنەکان", 13, 0xFF555555, false));
+
+        updateStatus();
+    }
+
+    private LinearLayout shortcutCard;
+
+    private void buildShortcuts() {
+        if (shortcutCard == null) {
+            shortcutCard = card("کورتکراوەکان");
+        } else {
+            while (shortcutCard.getChildCount() > 1) shortcutCard.removeViewAt(1);
+        }
+        LinearLayout c = shortcutCard;
+        c.addView(text("کورتکراوەکە بنووسە و بۆشایی لێبدە، دەبێتە دەقە تەواوەکە", 12.5f, 0xFF6B776F, false));
+        final List<String[]> list = new ArrayList<>();
+        String raw = Prefs.s(this, Prefs.SHORTCUTS, Prefs.DEFAULT_SHORTCUTS);
+        for (String line : raw.split("\n")) {
+            int t = line.indexOf('\t');
+            if (t > 0 && t < line.length() - 1) list.add(new String[]{line.substring(0, t), line.substring(t + 1)});
+        }
+        for (int i = 0; i < list.size(); i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(rounded(0xFFF0F3F1, 10));
+            row.setPadding(dp(10), dp(6), dp(6), dp(6));
+            TextView k = text(list.get(i)[0], 15, GREEN, true);
+            row.addView(k, new LinearLayout.LayoutParams(dp(70), WRAP));
+            TextView v = text("← " + list.get(i)[1], 14, 0xFF333333, false);
+            row.addView(v, new LinearLayout.LayoutParams(0, WRAP, 1));
+            TextView del = text("✕", 18, RED, true);
+            del.setPadding(dp(10), dp(2), dp(10), dp(2));
+            del.setOnClickListener(x -> {
+                list.remove(idx);
+                saveShortcuts(list);
+                buildShortcuts();
+            });
+            row.addView(del);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            c.addView(row, lp);
+        }
+        EditText ek = new EditText(this);
+        ek.setHint("کورتکراوە (نموونە: سچ)");
+        ek.setTypeface(font);
+        ek.setSingleLine(true);
+        c.addView(ek, new LinearLayout.LayoutParams(MATCH, WRAP));
+        EditText ev = new EditText(this);
+        ev.setHint("دەقی تەواو (نموونە: سڵاو، چۆنی؟)");
+        ev.setTypeface(font);
+        c.addView(ev, new LinearLayout.LayoutParams(MATCH, WRAP));
+        bigButton(c, "+ زیادکردن", GREEN, x -> {
+            String k = ek.getText().toString().trim().replace("\t", " ");
+            String v = ev.getText().toString().replace("\t", " ").replace("\n", " ").trim();
+            if (k.isEmpty() || v.isEmpty() || k.contains(" ")) {
+                Toast.makeText(this, "کورتکراوە دەبێت یەک وشە بێت و دەقەکەش بەتاڵ نەبێت", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            for (int i = list.size() - 1; i >= 0; i--) if (list.get(i)[0].equals(k)) list.remove(i);
+            list.add(new String[]{k, v});
+            saveShortcuts(list);
+            buildShortcuts();
+        });
+    }
+
+    private void saveShortcuts(List<String[]> list) {
+        StringBuilder b = new StringBuilder();
+        for (String[] p : list) b.append(p[0]).append('\t').append(p[1]).append('\n');
+        Prefs.put(this, Prefs.SHORTCUTS, b.toString());
+    }
+
+    private void updateStatus() {
+        if (status == null) return;
+        boolean enabled = false;
+        boolean selected = false;
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                for (InputMethodInfo i : imm.getEnabledInputMethodList()) {
+                    if (i.getPackageName().equals(getPackageName())) enabled = true;
+                }
+            }
+            String def = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+            selected = def != null && def.startsWith(getPackageName() + "/");
+        } catch (Exception ignored) {
+        }
+        if (enabled && selected) {
+            status.setText("✅ کیبۆردەکە ئامادەیە و بەکاردێت");
+            status.setTextColor(GREEN);
+        } else if (enabled) {
+            status.setText("⚠️ چالاکە، بەڵام هێشتا هەڵنەبژێردراوە (هەنگاوی ٢)");
+            status.setTextColor(0xFFB26A00);
+        } else {
+            status.setText("❌ هێشتا چالاک نەکراوە (هەنگاوی ١)");
+            status.setTextColor(RED);
+        }
+        if (step1 != null) step1.setAlpha(enabled ? 0.5f : 1f);
+        if (step2 != null) step2.setAlpha(selected ? 0.5f : 1f);
+    }
+}
