@@ -46,7 +46,7 @@ jobs:
           print("decoded", os.path.getsize("app/release.jks"), "bytes;", len(cands), "password candidates")
           PY
             OK=""
-            while read -r P; do
+            while read -r P || [ -n "$P" ]; do
               if [ -n "$P" ] && keytool -list -keystore app/release.jks -storepass "$P" >/dev/null 2>&1; then OK="$P"; break; fi
             done < pw_candidates.txt
             rm -f pw_candidates.txt
