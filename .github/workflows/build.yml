@@ -17,11 +17,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare signing key (from repository secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
+            echo "SIGNED=1" >> $GITHUB_ENV
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret: building a debug-signed APK"
+          fi
       - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           for i in 1 2 3; do
-            if gradle assembleDebug --no-daemon 2>&1 | tee build.log; then exit 0; fi
+            TASK=assembleDebug; [ "$SIGNED" = "1" ] && TASK=assembleRelease
+            if gradle $TASK --no-daemon 2>&1 | tee build.log; then
+              if [ "$SIGNED" = "1" ]; then cp app/build/outputs/apk/release/app-release.apk out.apk; else cp app/build/outputs/apk/debug/app-debug.apk out.apk; fi
+              exit 0
+            fi
             if grep -q "error:" build.log; then exit 1; fi
             echo "retrying in 30s (network)"; sleep 30
           done
@@ -29,12 +45,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Professorboard-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: out.apk
       - name: Publish latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Professorboard.apk
+          cp out.apk Professorboard.apk
           gh release delete latest -y --cleanup-tag || true
           gh release create latest Professorboard.apk --title "Professor Board" --notes "دوایین وەشانی کیبۆردی پرۆفیسۆر"
       - name: Save build log on failure
