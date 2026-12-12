@@ -88,7 +88,7 @@ public final class Layouts {
             "{abc}§1.5 {lang} ،¦, {space}§4 .¦… {enter}§1.5"
     };
 
-    private static final String[] SYM2 = {
+    private static final String[] SYM_PAGE2 = {
             "~ ` | • √ π ÷ × ¶ ∆",
             "£ € ¥ ¢ ^ ° = { } \\",
             "« » ؟ ؛ ٪ … – — ∞ ≠",
@@ -167,7 +167,7 @@ public final class Layouts {
         L.latin = false;
         L.spaceName = base.spaceName;
         boolean kurdish = !base.latin;
-        String[] rows = page == 2 ? SYM2 : (kurdish ? SYM_KU : SYM_LATIN);
+        String[] rows = page == 2 ? SYM_PAGE2 : (kurdish ? SYM_KU : SYM_LATIN);
         for (String r : rows) L.rows.add(row(r, kuDigits && kurdish, false));
         fixLabels(L, base);
         return L;
