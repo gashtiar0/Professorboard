@@ -87,7 +87,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     // prefs
     private boolean pSuggest, pLearn, pAutoR, pAutoCap, pDouble, pKuDigits, pShortcuts, pClip,
             pVibrate, pSound, pPreview, pNumRow, pHints, pSmartLang;
-    private int pVibMs, pKeyH, pOneHand;
+    private int pVibMs, pKeyScale, pOneHand;
+    private android.graphics.Bitmap photoBg;
+    private int photoVer = -1;
 
     // ───────────────────────── lifecycle ─────────────────────────
 
@@ -146,7 +148,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         pHints = Prefs.b(this, Prefs.HINTS, true);
         pSmartLang = Prefs.b(this, Prefs.SMART_LANG, true);
         pVibMs = Prefs.i(this, Prefs.VIB_MS, 18);
-        pKeyH = Prefs.i(this, Prefs.KEY_H, 54);
+        pKeyScale = Prefs.i(this, Prefs.KEY_SCALE, 100);
         pOneHand = Prefs.i(this, Prefs.ONE_HAND, 0);
         translit = Prefs.b(this, Prefs.TRANSLIT, false);
 
@@ -200,13 +202,33 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
 
     private void applyLook() {
         if (kv == null) return;
-        root.setBackgroundColor(theme.bg);
+        if (theme.photo) {
+            int ver = Prefs.i(this, Prefs.BG_VER, 0);
+            if (photoBg == null || ver != photoVer) {
+                photoBg = Backdrop.loadPhoto(new java.io.File(getFilesDir(), "bg.jpg"),
+                        getResources().getDisplayMetrics().widthPixels);
+                photoVer = ver;
+            }
+            if (photoBg == null) theme = Theme.get("dark");
+        }
+        root.setBackground(new Backdrop(theme, photoBg));
         kv.setTheme(theme);
         kv.setFont(font);
-        kv.setKeyHeightDp(pKeyH);
+        kv.setKeyHeightDp(keyHeightDp());
         kv.setPreview(pPreview);
         kv.setHints(pHints);
         applyOneHand();
+    }
+
+    /** Standard key size: follows the screen width like common phone keyboards, scaled by the user. */
+    private float keyHeightDp() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        float wDp = dm.widthPixels / dm.density;
+        float hDp = dm.heightPixels / dm.density;
+        float baseH;
+        if (wDp <= hDp) baseH = Math.min(Math.max(wDp * 0.158f, 50f), 70f);
+        else baseH = Math.min(Math.max(hDp * 0.105f, 38f), 52f);
+        return baseH * pKeyScale / 100f;
     }
 
     private void applyOneHand() {
@@ -215,7 +237,6 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         if (pOneHand == 1) area.setPadding(side, 0, 0, 0);
         else if (pOneHand == 2) area.setPadding(0, 0, side, 0);
         else area.setPadding(0, 0, 0, 0);
-        area.setBackgroundColor(theme.bg);
         area.requestLayout();
     }
 
@@ -791,7 +812,6 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private void renderStrip() {
         if (strip == null) return;
         strip.removeAllViews();
-        strip.setBackgroundColor(theme.bg);
         LinearLayout pill = hbox();
         pill.setBackground(rounded(theme.pill, 16));
         pill.setPadding(dp(4), 0, dp(4), 0);
@@ -825,15 +845,19 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             return;
         }
 
-        // logo → settings
-        IconView logo = icon("logo", theme.stripText, v -> openSettings());
-        logo.setScale(0.78f);
+        // photo → settings
+        PhotoView logo = new PhotoView(this, theme.accent);
+        logo.setOnClickListener(v -> {
+            onFeedback();
+            openSettings();
+        });
         pill.addView(logo, new LinearLayout.LayoutParams(0, MATCH, 1));
         addTool(pill, "cursor", v -> showEditPanel(), false);
         addTool(pill, "palette", v -> showThemes(), false);
         addTool(pill, "clip", v -> showClipboard(), false);
         addTool(pill, "font", v -> showFonts(), fancy != null);
         addTool(pill, "emoji", v -> openEmoji(), false);
+        addTool(pill, "chat", v -> showPhrases(0), false);
         addTool(pill, "translit", v -> toggleTranslit(), translit);
         addTool(pill, "sparkle", v -> showToolsPanel(), false);
     }
@@ -881,7 +905,6 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private void showPanel(View v) {
         if (panel != null) area.removeView(panel);
         panel = v;
-        v.setBackgroundColor(theme.bg);
         area.addView(v, new FrameLayout.LayoutParams(MATCH, kv.desiredHeight()));
         kv.setVisibility(View.INVISIBLE);
         suggestions.clear();
@@ -1168,13 +1191,16 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         for (int i = 0; i < Theme.IDS.length; i++) {
             final String id = Theme.IDS[i];
             Theme th = Theme.get(id);
-            if (i % 3 == 0) {
+            if (i % 4 == 0) {
                 row = hbox();
                 list.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
             }
             LinearLayout card = vbox();
             card.setGravity(Gravity.CENTER_HORIZONTAL);
-            GradientDrawable bg = rounded(th.bg, 12);
+            GradientDrawable bg = th.photo
+                    ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6A3093, 0xFF0F9B0F})
+                    : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{th.bgTop, th.bgBottom});
+            bg.setCornerRadius(dp(12));
             bg.setStroke(dp(id.equals(current) ? 3 : 1), id.equals(current) ? theme.accent : theme.shadow);
             card.setBackground(bg);
             card.setPadding(dp(8), dp(10), dp(8), dp(8));
@@ -1196,6 +1222,13 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             card.addView(name);
             card.setOnClickListener(v -> {
                 onFeedback();
+                if (th.photo) {
+                    Intent pick = new Intent(this, SettingsActivity.class);
+                    pick.putExtra("pick_bg", true);
+                    pick.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(pick);
+                    return;
+                }
                 Prefs.put(this, Prefs.THEME, id);
                 theme = Theme.get(id);
                 applyLook();
@@ -1401,9 +1434,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 "لاتین ← کوردی", "کوردی ← لاتین", "چاککردنی ك ي ة",
                 "١٢٣ ⇄ 123", "بەرواری کوردی", "بەرواری زایینی",
                 "کاتژمێر", "Aa گەورە / بچووک", "بۆشایی زیادە",
-                "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو"
+                "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو",
+                "ژمێرەر =", "Aa→ئا", "ڕستە ئامادەکان", "ڕێکخستنەکان"
         };
-        String[] icons = {"translit", "translit", "done", null, null, null, null, "font", "space", "hand", "clip", "trash"};
+        String[] icons = {"translit", "translit", "done", null, null, null, null, "font", "space", "hand", "clip", "trash",
+                "calc", "translit", "chat", "gear"};
         Runnable[] acts = {
                 () -> transform(Kurdish::latinToSorani),
                 () -> transform(Kurdish::soraniToLatin),
@@ -1423,18 +1458,23 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 () -> {
                     menuAction(android.R.id.selectAll);
                     commit("");
-                }
+                },
+                this::calculate,
+                this::toggleTranslit,
+                () -> showPhrases(0),
+                this::openSettings
         };
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
-            if (i % 3 == 0) {
+            if (i % 4 == 0) {
                 row = hbox();
                 body.addView(row, new LinearLayout.LayoutParams(MATCH, 0, 1));
             }
             final Runnable a = acts[i];
-            View b = tile(names[i], null, theme.key, theme.text, 13, v -> {
+            final boolean leaves = i >= 13;
+            View b = tile(names[i], null, theme.key, theme.text, 12, v -> {
                 a.run();
-                showToolsPanel();
+                if (!leaves && panel != null) showToolsPanel();
             });
             if (icons[i] != null) {
                 LinearLayout tl = (LinearLayout) b;
@@ -1445,6 +1485,75 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
             lp.setMargins(dp(4), dp(4), dp(4), dp(4));
             row.addView(b, lp);
+        }
+        showPanel(box);
+    }
+
+    // ── calculator ──
+    private void calculate() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        commitComposing();
+        CharSequence sel = ic.getSelectedText(0);
+        String src = sel != null && sel.length() > 0 ? sel.toString() : str(ic.getTextBeforeCursor(200, 0));
+        String expr = Calc.tailExpression(src);
+        if (expr == null) {
+            toast("بیرکاری بنووسە، نموونە: ١٢+٨×٣ پاشان ژمێرەر دابگرە");
+            return;
+        }
+        try {
+            String r = Calc.evaluate(expr);
+            if (sel != null && sel.length() > 0) ic.commitText(sel + " = " + r, 1);
+            else ic.commitText(" = " + r, 1);
+        } catch (Exception e) {
+            toast("ناتوانرێت بژمێردرێت");
+        }
+    }
+
+    // ── ready phrases ──
+    private void showPhrases(int tab) {
+        commitComposing();
+        LinearLayout box = vbox();
+        panelHeader(box, "ڕستە ئامادەکان");
+        LinearLayout tabs = hbox();
+        tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        tabs.setPadding(dp(6), dp(4), dp(6), dp(2));
+        for (int i = 0; i < Phrases.TABS.length; i++) {
+            final int t = i;
+            TextView tv = label(Phrases.TABS[i], 13.5f, i == tab ? 0xFFFFFFFF : theme.text);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(10), dp(6), dp(10), dp(6));
+            tv.setBackground(rounded(i == tab ? theme.accent : theme.key, 14));
+            tv.setOnClickListener(v -> showPhrases(t));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP, 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            tabs.addView(tv, lp);
+        }
+        box.addView(tabs);
+        List<String> items = new ArrayList<>();
+        if (tab < Phrases.DATA.length - 1) {
+            for (String p : Phrases.DATA[tab]) items.add(p);
+        } else {
+            for (Map.Entry<String, String> e : shortcuts.entrySet()) items.add(e.getValue());
+        }
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = vbox();
+        list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        list.setPadding(dp(8), dp(4), dp(8), dp(8));
+        sv.addView(list);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        if (items.isEmpty()) list.addView(note("هێشتا کورتکراوەت زیاد نەکردووە.\nلە ڕێکخستنەکان زیادی بکە."));
+        for (final String p : items) {
+            TextView tv = label(p, 15, theme.text);
+            tv.setPadding(dp(14), dp(11), dp(14), dp(11));
+            tv.setBackground(tileBg(theme.key));
+            tv.setOnClickListener(v -> {
+                onFeedback();
+                commit(p);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            list.addView(tv, lp);
         }
         showPanel(box);
     }

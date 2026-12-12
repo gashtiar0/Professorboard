@@ -115,7 +115,7 @@ public class KeyboardView extends View {
     public void setPreview(boolean p) { preview = p; }
     public void setHints(boolean h) { hints = h; invalidate(); }
 
-    public void setKeyHeightDp(int h) {
+    public void setKeyHeightDp(float h) {
         keyH = dp(h);
         requestLayout();
     }
@@ -200,9 +200,11 @@ public class KeyboardView extends View {
     }
 
     private void keyShape(Canvas c, RectF r, int color, float rad) {
-        fill.setColor(theme.shadow);
-        tmp.set(r.left, r.top + dp(1.3f), r.right, r.bottom + dp(1.3f));
-        c.drawRoundRect(tmp, rad, rad, fill);
+        if ((theme.shadow >>> 24) != 0) {
+            fill.setColor(theme.shadow);
+            tmp.set(r.left, r.top + dp(1.3f), r.right, r.bottom + dp(1.3f));
+            c.drawRoundRect(tmp, rad, rad, fill);
+        }
         fill.setColor(color);
         c.drawRoundRect(r, rad, rad, fill);
     }
@@ -211,7 +213,6 @@ public class KeyboardView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        canvas.drawColor(theme.bg);
         if (layout == null) return;
         float gx = dp(3f), gy = dp(4.5f), rad = dp(8);
         txt.setTypeface(font);

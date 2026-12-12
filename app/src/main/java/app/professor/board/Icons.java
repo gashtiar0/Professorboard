@@ -301,6 +301,30 @@ public final class Icons {
                 c.drawRoundRect(R, s * .05f, s * .05f, g);
                 break;
             }
+            case "chat": {
+                R.set(x + s * .12f, y + s * .18f, x + s * .88f, y + s * .7f);
+                c.drawRoundRect(R, s * .14f, s * .14f, p);
+                P.moveTo(x + s * .3f, y + s * .7f);
+                P.lineTo(x + s * .26f, y + s * .88f);
+                P.lineTo(x + s * .48f, y + s * .7f);
+                c.drawPath(P, p);
+                c.drawCircle(x + s * .34f, y + s * .44f, s * .045f, f);
+                c.drawCircle(x + s * .5f, y + s * .44f, s * .045f, f);
+                c.drawCircle(x + s * .66f, y + s * .44f, s * .045f, f);
+                break;
+            }
+            case "calc": {
+                R.set(x + s * .2f, y + s * .1f, x + s * .8f, y + s * .9f);
+                c.drawRoundRect(R, s * .1f, s * .1f, p);
+                R.set(x + s * .32f, y + s * .22f, x + s * .68f, y + s * .38f);
+                c.drawRect(R, f);
+                for (int r = 0; r < 3; r++) {
+                    for (int q = 0; q < 3; q++) {
+                        c.drawCircle(x + s * (.35f + q * .15f), y + s * (.52f + r * .12f), s * .035f, f);
+                    }
+                }
+                break;
+            }
             default:
                 break;
         }

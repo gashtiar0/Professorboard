@@ -33,6 +33,8 @@ public final class Prefs {
     public static final String RECENT_EMOJI = "recent_emoji";
     public static final String DICT_GEN = "dict_gen";
     public static final String SMART_LANG = "smart_lang";
+    public static final String KEY_SCALE = "key_scale";
+    public static final String BG_VER = "bg_ver";
 
     public static final String DEFAULT_SHORTCUTS =
             "سچ\tسڵاو، چۆنی؟\n" +

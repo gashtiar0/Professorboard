@@ -59,6 +59,53 @@ public class SettingsActivity extends Activity {
         sv.addView(root);
         setContentView(sv);
         build();
+        if (getIntent() != null && getIntent().getBooleanExtra("pick_bg", false)) pickBackground();
+    }
+
+    private static final int REQ_BG = 41;
+
+    private void pickBackground() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            startActivityForResult(i, REQ_BG);
+        } catch (Exception e) {
+            Intent g = new Intent(Intent.ACTION_GET_CONTENT);
+            g.setType("image/*");
+            startActivityForResult(g, REQ_BG);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_BG || res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+                android.graphics.BitmapFactory.decodeStream(in, null, o);
+            }
+            int s = 1;
+            while (Math.max(o.outWidth, o.outHeight) / s > 2400) s *= 2;
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = s;
+            android.graphics.Bitmap bm;
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+                bm = android.graphics.BitmapFactory.decodeStream(in, null, o2);
+            }
+            if (bm == null) throw new Exception("decode");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "bg.jpg"))) {
+                bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out);
+            }
+            Prefs.put(this, Prefs.BG_VER, Prefs.i(this, Prefs.BG_VER, 0) + 1);
+            Prefs.put(this, Prefs.THEME, "photo");
+            Toast.makeText(this, "باکگراوندی کیبۆرد گۆڕا ✓", Toast.LENGTH_SHORT).show();
+            build();
+        } catch (Exception e) {
+            Toast.makeText(this, "وێنەکە نەکرایەوە", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override
@@ -160,6 +207,7 @@ public class SettingsActivity extends Activity {
 
     private void build() {
         root.removeAllViews();
+        shortcutCard = null;
 
         // header
         LinearLayout head = new LinearLayout(this);
@@ -167,9 +215,13 @@ public class SettingsActivity extends Activity {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF17552A, 0xFF2A8C4A});
         head.setBackground(g);
         head.setPadding(dp(20), dp(26), dp(20), dp(22));
-        TextView sun = text("☀", 34, SUN, false);
-        head.addView(sun);
-        head.addView(text("Professor Board", 26, Color.WHITE, true));
+        PhotoView photo = new PhotoView(this, SUN);
+        photo.setScale(0.95f);
+        photo.setClickable(false);
+        head.addView(photo, new LinearLayout.LayoutParams(dp(84), dp(84)));
+        TextView name = text("پڕۆفیسۆربۆرد", 26, Color.WHITE, true);
+        name.setPadding(0, dp(8), 0, 0);
+        head.addView(name);
         head.addView(text("کیبۆردی کوردیی زیرەک · سۆرانی · کرمانجی · English · العربية", 13.5f, 0xFFDDEFE2, false));
         root.addView(head);
 
@@ -208,9 +260,11 @@ public class SettingsActivity extends Activity {
                 "⚡ کورتکراوە: چەند پیتێک دەبێتە ڕستەیەکی تەواو",
                 "👆 ڕاکێشانی دوگمەی بۆشایی بۆ جوڵاندنی نیشاندەر، و ⌫ بۆ سڕینەوەی وشە",
                 "📅 بەرواری کوردی (ساڵی کوردی) بە یەک دەستلێدان",
-                "🤚 دۆخی یەک دەست، ٩ ڕووکار، کیبۆردی ژمارە بۆ خانەی ژمارە",
+                "🤚 دۆخی یەک دەست، ١٦ ڕووکار و وێنەی خۆت وەک باکگراوند، کیبۆردی ژمارە بۆ خانەی ژمارە",
                 "✦ فۆنتی جوان (𝓢𝓬𝓻𝓲𝓹𝓽، 𝐁𝐨𝐥𝐝، کـــشیدە...) بۆ هەموو ئەپەکان",
                 "😀 هەموو ئیمۆجییەکان تا نوێترین وەشان (Emoji 17) و ڕەنگی پێست",
+                "💬 ڕستەی ئامادە بۆ سڵاو و بۆنەکان (نەورۆز، جەژن، لەدایکبوون...)",
+                "🧮 ژمێرەر: بیرکاری بنووسە و ئەنجامەکەی وەربگرە",
                 "🔒 هیچ مۆڵەتی ئینتەرنێتی نییە؛ لە خانەی وشەی نهێنی هیچ فێرنابێت"
         };
         for (String f : feats) {
@@ -231,7 +285,7 @@ public class SettingsActivity extends Activity {
             rb.setId(1000 + i);
             Theme th = Theme.get(Theme.IDS[i]);
             GradientDrawable sw = new GradientDrawable();
-            sw.setColor(th.key);
+            sw.setColor(th.photo ? 0xFF6A3093 : th.key);
             sw.setStroke(dp(4), th.bg);
             sw.setCornerRadius(dp(6));
             sw.setSize(dp(26), dp(20));
@@ -242,10 +296,17 @@ public class SettingsActivity extends Activity {
         }
         rg.setOnCheckedChangeListener((group, id) -> {
             int i = id - 1000;
-            if (i >= 0 && i < Theme.IDS.length) Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
+            if (i >= 0 && i < Theme.IDS.length) {
+                if ("photo".equals(Theme.IDS[i]) && !new java.io.File(getFilesDir(), "bg.jpg").exists()) {
+                    pickBackground();
+                    return;
+                }
+                Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
+            }
         });
         c2.addView(rg);
-        seek(c2, "بەرزی دوگمەکان", Prefs.KEY_H, 40, 70, 54, "dp");
+        seek(c2, "قەبارەی دوگمەکان", Prefs.KEY_SCALE, 80, 130, 100, "%");
+        bigButton(c2, "🖼 وێنەی خۆت بکە بە باکگراوند", GREEN, v -> pickBackground());
         toggle(c2, "ڕیزی ژمارە لە سەرەوە", null, Prefs.NUM_ROW, false);
         toggle(c2, "پیشاندانی پیت لە کاتی داگرتن", null, Prefs.PREVIEW, true);
         toggle(c2, "پیشاندانی هێمای دەستلێدانی درێژ", "پیتێکی بچووک لە گۆشەی دوگمە", Prefs.HINTS, true);
@@ -311,7 +372,7 @@ public class SettingsActivity extends Activity {
 
         // about
         LinearLayout c7 = card("دەربارە");
-        c7.addView(text("Professor Board · وەشانی ١.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
+        c7.addView(text("پڕۆفیسۆربۆرد · وەشانی ٣.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
                 + "دەستلێدانی درێژ لەسەر بۆشایی: گۆڕینی کیبۆرد · لەسەر 🌐: ڕێکخستنەکان", 13, 0xFF555555, false));
 
         updateStatus();
