@@ -18,15 +18,29 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Prepare signing key (from repository secrets)
+        shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          {
+          echo "secret length: ${#KEYSTORE_BASE64}"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
-            echo "SIGNED=1" >> $GITHUB_ENV
+            printf '%s' "$KEYSTORE_BASE64" | sed 's/^KEYSTORE_BASE64://' | tr -d ' \n\r\t' | base64 -d > app/release.jks 2>&1 || echo "BASE64 DECODE FAILED"
+            ls -la app/release.jks
+            if keytool -list -keystore app/release.jks -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+              echo "keystore OK"
+              echo "SIGNED=1" >> $GITHUB_ENV
+            else
+              echo "KEYSTORE CHECK FAILED (wrong password or broken base64)"
+              keytool -list -keystore app/release.jks -storepass "$KEYSTORE_PASSWORD" 2>&1 | tail -3
+              exit 1
+            fi
           else
             echo "::warning::No KEYSTORE_BASE64 secret: building a debug-signed APK"
           fi
+          } 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
       - name: Build
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
