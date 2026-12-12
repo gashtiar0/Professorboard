@@ -10,8 +10,9 @@ android {
         applicationId "app.professor.board"
         minSdk 26
         targetSdk 34
-        versionCode (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 10
-        versionName "8." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+        versionCode(run + 10)
+        versionName("8." + run)
     }
 
     signingConfigs {
