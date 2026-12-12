@@ -282,6 +282,46 @@ public final class Layouts {
         }
     }
 
+    private static boolean isDigitStr(String s) {
+        return s.length() == 1 && (Character.isDigit(s.charAt(0)));
+    }
+
+    /** Applies the user's own key swaps, saved as "a>b" pairs separated by new lines. */
+    public static void applySwaps(KbLayout L, String swaps) {
+        if (swaps == null || swaps.isEmpty()) return;
+        for (String line : swaps.split("\n")) {
+            int g = line.indexOf('>');
+            if (g <= 0 || g >= line.length() - 1) continue;
+            Key a = find(L, line.substring(0, g));
+            Key b = find(L, line.substring(g + 1));
+            if (a != null && b != null && a != b) swap(a, b);
+        }
+    }
+
+    private static Key find(KbLayout L, String text) {
+        for (List<Key> r : L.rows) for (Key k : r) if (k.code == 0 && text.equals(k.text)) return k;
+        return null;
+    }
+
+    /** Swaps two keys' letters. A leading digit hint stays with its position. */
+    public static void swap(Key a, Key b) {
+        String ad = a.alts.length > 0 && isDigitStr(a.alts[0]) ? a.alts[0] : null;
+        String bd = b.alts.length > 0 && isDigitStr(b.alts[0]) ? b.alts[0] : null;
+        List<String> aa = new ArrayList<>();
+        List<String> ba = new ArrayList<>();
+        for (int i = ad != null ? 1 : 0; i < a.alts.length; i++) aa.add(a.alts[i]);
+        for (int i = bd != null ? 1 : 0; i < b.alts.length; i++) ba.add(b.alts[i]);
+        if (ad != null) ba.add(0, ad);
+        if (bd != null) aa.add(0, bd);
+        String t = a.text, l = a.label;
+        a.text = b.text;
+        a.label = b.label;
+        b.text = t;
+        b.label = l;
+        a.alts = ba.toArray(new String[0]);
+        b.alts = aa.toArray(new String[0]);
+    }
+
     private static String kuDigit(char latin) {
         return String.valueOf((char) ('٠' + (latin - '0')));
     }

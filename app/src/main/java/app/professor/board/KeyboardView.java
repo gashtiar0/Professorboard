@@ -23,6 +23,7 @@ public class KeyboardView extends View {
         void onCursor(int dir);
         void onDeleteWord();
         void onFeedback();
+        void onEditTap(Layouts.Key k);
     }
 
     public interface MenuListener {
@@ -47,6 +48,8 @@ public class KeyboardView extends View {
     private boolean hints = true;
     private String shape = "round";
     private float labelScale = 1f;
+    private boolean editMode;
+    private Layouts.Key selectedKey;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -116,6 +119,12 @@ public class KeyboardView extends View {
     public void setSpaceLabel(String s) { spaceLabel = s == null ? "" : s; invalidate(); }
     public void setPreview(boolean p) { preview = p; }
     public void setHints(boolean h) { hints = h; invalidate(); }
+    public void setEditMode(boolean on, Layouts.Key sel) {
+        editMode = on;
+        selectedKey = sel;
+        invalidate();
+    }
+
     public void setShape(String s) { shape = s == null ? "round" : s; invalidate(); }
     public void setLabelScale(float f) { labelScale = f; invalidate(); }
 
@@ -267,6 +276,7 @@ public class KeyboardView extends View {
                 else if (special) col = theme.special;
                 else col = theme.key;
                 if (k.code == Layouts.SHIFT && shift > 0 && layout.latin) col = theme.key;
+                if (editMode && k == selectedKey) col = theme.accent;
                 keyR.set(k.r.left + gx, k.r.top + gy, k.r.right - gx, k.r.bottom - gy);
                 styledKey(canvas, keyR, col, k == pressed && popAlts == null && menuItems == null);
 
@@ -524,6 +534,10 @@ public class KeyboardView extends View {
         repeatCount = 0;
         popAlts = null;
         if (listener != null) listener.onFeedback();
+        if (editMode) {
+            invalidate();
+            return;
+        }
         if (k.code == Layouts.DEL) {
             if (listener != null) listener.onSpecial(Layouts.DEL);
             handler.postDelayed(repeat, 420);
@@ -534,6 +548,14 @@ public class KeyboardView extends View {
     }
 
     private void moveTouch(float x, float y) {
+        if (editMode) {
+            Layouts.Key k = keyAt(x, y);
+            if (k != null && k != pressed) {
+                pressed = k;
+                invalidate();
+            }
+            return;
+        }
         if (popAlts != null) {
             int n = popAlts.size();
             int idx = (int) ((x - popRect.left) / popCell);
@@ -602,6 +624,10 @@ public class KeyboardView extends View {
         delWords = 0;
         invalidate();
         if (k == null || listener == null) return;
+        if (editMode) {
+            listener.onEditTap(k);
+            return;
+        }
         if (m == M_CURSOR) return;
         if (m == M_DELSWIPE) {
             for (int i = 0; i < words; i++) listener.onDeleteWord();
@@ -627,7 +653,7 @@ public class KeyboardView extends View {
     }
 
     private void onLongPress() {
-        if (pressed == null || mode != M_NONE || listener == null) return;
+        if (editMode || pressed == null || mode != M_NONE || listener == null) return;
         switch (pressed.code) {
             case Layouts.SPACE: longAction(SPACE_LONG); return;
             case Layouts.SYM: longAction(SYM_LONG); return;

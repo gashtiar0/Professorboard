@@ -75,6 +75,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private boolean numberMode, incognito, latinField, translit, autoSpaced, forceTools, selMode, clipEdit;
     private String fancy = null;     // style for Latin letters
     private String fancyAr = null;   // style for Kurdish/Arabic letters
+    private boolean editingLayout;
+    private Layouts.Key swapFirst;
     private final StringBuilder latinBuf = new StringBuilder();
     private final List<String> suggestions = new ArrayList<>();
     private String curWord = "";
@@ -255,6 +257,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         loadPrefs();
         if (kv == null) return;
         closePanelSilently();
+        editingLayout = false;
+        swapFirst = null;
+        kv.setEditMode(false, null);
         latinBuf.setLength(0);
         shift = 0;
         forceTools = false;
@@ -315,6 +320,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             for (String x : langs) if (Layouts.isLatin(x)) { l = x; break; }
         }
         base = Layouts.forLang(l, pNumRow, pKuDigits);
+        Layouts.applySwaps(base, Prefs.s(this, Prefs.SWAPS + l, ""));
         if (translit && base.latin && !latinField) base.spaceName = "Latin ← کوردی";
         if (numberMode) setLayout(Layouts.numpad(base));
         else setLayout(base);
@@ -488,6 +494,43 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             default:
                 break;
         }
+    }
+
+    // ── rearranging letters ──
+    private void startLayoutEdit() {
+        closePanelSilently();
+        numberMode = false;
+        setLayout(base);
+        editingLayout = true;
+        swapFirst = null;
+        kv.setEditMode(true, null);
+        renderStrip();
+    }
+
+    private void stopLayoutEdit() {
+        editingLayout = false;
+        swapFirst = null;
+        kv.setEditMode(false, null);
+        refreshSuggestions();
+    }
+
+    @Override
+    public void onEditTap(Layouts.Key k) {
+        if (k.code != 0 || k.text.isEmpty() || cur != base) return;
+        if (swapFirst == null) {
+            swapFirst = k;
+            kv.setEditMode(true, k);
+            return;
+        }
+        if (swapFirst != k) {
+            String key = Prefs.SWAPS + base.lang;
+            String old = Prefs.s(this, key, "");
+            Prefs.put(this, key, old + swapFirst.text + ">" + k.text + "\n");
+            Layouts.swap(swapFirst, k);
+            onFeedback();
+        }
+        swapFirst = null;
+        kv.setEditMode(true, null);
     }
 
     private void nextLanguage() {
@@ -832,6 +875,31 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         pill.setPadding(dp(4), 0, dp(4), 0);
         strip.addView(pill, new LinearLayout.LayoutParams(MATCH, MATCH));
 
+        if (editingLayout) {
+            TextView msg = label("دوو پیت هەڵبژێرە، شوێنیان دەگۆڕدرێت", 13.5f, theme.stripText);
+            msg.setGravity(Gravity.CENTER);
+            pill.addView(msg, new LinearLayout.LayoutParams(0, MATCH, 1));
+            TextView reset = label("بنەڕەت", 13.5f, theme.text);
+            reset.setGravity(Gravity.CENTER);
+            reset.setPadding(dp(12), 0, dp(12), 0);
+            reset.setBackground(rounded(theme.key, 12));
+            reset.setOnClickListener(v -> {
+                Prefs.put(this, Prefs.SWAPS + base.lang, "");
+                buildBase();
+                startLayoutEdit();
+                toast("ڕیزبەندی بنەڕەت گەڕایەوە");
+            });
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(WRAP, dp(34));
+            rl.setMargins(dp(4), 0, dp(4), 0);
+            pill.addView(reset, rl);
+            TextView done = label("تەواو ✓", 13.5f, 0xFFFFFFFF);
+            done.setGravity(Gravity.CENTER);
+            done.setPadding(dp(14), 0, dp(14), 0);
+            done.setBackground(rounded(theme.accent, 12));
+            done.setOnClickListener(v -> stopLayoutEdit());
+            pill.addView(done, rl);
+            return;
+        }
         if (!suggestions.isEmpty() && !forceTools && panel == null) {
             IconView more = icon("left", theme.stripText, v -> {
                 forceTools = true;
@@ -918,6 +986,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     // ───────────────────────── panels ─────────────────────────
 
     private void showPanel(View v) {
+        if (editingLayout) {
+            editingLayout = false;
+            swapFirst = null;
+            kv.setEditMode(false, null);
+        }
         if (panel != null) area.removeView(panel);
         panel = v;
         area.addView(v, new FrameLayout.LayoutParams(MATCH, kv.desiredHeight()));
@@ -1724,10 +1797,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 "١٢٣ ⇄ 123", "بەرواری کوردی", "بەرواری زایینی",
                 "کاتژمێر", "Aa گەورە / بچووک", "بۆشایی زیادە",
                 "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو",
-                "ژمێرەر =", "ستایلی من ⇄ ئاسایی", "Aa→ئا", "ڕستە ئامادەکان", "ڕێکخستنەکان", "تەلەگرام"
+                "ژمێرەر =", "ستایلی من ⇄ ئاسایی", "Aa→ئا", "ڕستە ئامادەکان", "ڕێکخستنەکان", "تەلەگرام",
+                "ڕێکخستنی شوێنی پیتەکان", "زیادکردن بۆ ڕستە ئامادەکان"
         };
         String[] icons = {"translit", "translit", "done", "calc", "sparkle", "sparkle", "gear", "font", "space", "hand", "clip", "trash",
-                "calc", "palette", "translit", "chat", "gear", "send"};
+                "calc", "palette", "translit", "chat", "gear", "send", "keyboard", "chat"};
         Runnable[] acts = {
                 () -> transform(Kurdish::latinToSorani),
                 () -> transform(Kurdish::soraniToLatin),
@@ -1764,7 +1838,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     } catch (Exception e) {
                         toast("t.me/professorkurdish");
                     }
-                }
+                },
+                this::startLayoutEdit,
+                this::addCurrentToPhrases
         };
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
@@ -1773,7 +1849,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 body.addView(row, new LinearLayout.LayoutParams(MATCH, dp(82)));
             }
             final Runnable a = acts[i];
-            final boolean leaves = i >= 14;
+            final boolean leaves = i >= 14 && i != 19;
             View b = tile(names[i], null, theme.key, theme.text, 13.5f, v -> {
                 a.run();
                 if (!leaves && panel != null) showToolsPanel();
@@ -1814,6 +1890,29 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         }
     }
 
+    private List<String> myPhrases() {
+        List<String> l = new ArrayList<>();
+        for (String x : Prefs.s(this, Prefs.MY_PHRASES, "").split("\n")) if (!x.trim().isEmpty()) l.add(x);
+        return l;
+    }
+
+    private void saveMyPhrases(List<String> l) {
+        Prefs.put(this, Prefs.MY_PHRASES, TextUtils.join("\n", l));
+    }
+
+    private void addCurrentToPhrases() {
+        String t = fieldText().trim().replace("\n", " ");
+        if (t.isEmpty()) {
+            toast("سەرەتا دەقەکە بنووسە یان هەڵیبژێرە");
+            return;
+        }
+        List<String> l = myPhrases();
+        l.remove(t);
+        l.add(0, t);
+        saveMyPhrases(l);
+        toast("زیاد کرا بۆ «هی خۆم» ✓");
+    }
+
     // ── ready phrases ──
     private void showPhrases(int tab) {
         commitComposing();
@@ -1841,10 +1940,13 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         box.addView(hs, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         List<String> items = new ArrayList<>();
-        if (tab < Phrases.DATA.length - 1) {
+        final List<String> mine = myPhrases();
+        final boolean own = tab >= Phrases.DATA.length - 1;
+        if (!own) {
             for (String p : Phrases.DATA[tab]) items.add(p);
         } else {
-            for (Map.Entry<String, String> e : shortcuts.entrySet()) items.add(e.getValue());
+            items.addAll(mine);
+            for (Map.Entry<String, String> e : shortcuts.entrySet()) if (!items.contains(e.getValue())) items.add(e.getValue());
         }
         ScrollView sv = new ScrollView(this);
         LinearLayout list = vbox();
@@ -1852,7 +1954,16 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         list.setPadding(dp(10), dp(2), dp(10), dp(10));
         sv.addView(list);
         box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        if (items.isEmpty()) list.addView(note("هێشتا کورتکراوەت زیاد نەکردووە.\nلە ڕێکخستنەکان زیادی بکە."));
+        if (own) {
+            View add = tile("+ زیادکردنی ئەو دەقەی نووسیوتە", null, theme.accent, 0xFFFFFFFF, 14, v -> {
+                addCurrentToPhrases();
+                showPhrases(tab);
+            });
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(MATCH, dp(48));
+            alp.setMargins(0, dp(4), 0, dp(4));
+            list.addView(add, alp);
+            if (items.isEmpty()) list.addView(note("دەقێک بنووسە (یان هەڵیبژێرە) پاشان دوگمەی سەرەوە دابگرە.\nلە ڕێکخستنەکانیش دەتوانیت زیادی بکەیت.\nبۆ سڕینەوە، دەستت لەسەر ڕستەکە ڕابگرە."));
+        }
         Typeface religious = Fonts.get(this, "naskh");
         for (final String p : items) {
             LinearLayout card = hbox();
@@ -1877,6 +1988,15 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 onFeedback();
                 commit(p);
             });
+            if (own && mine.contains(p)) {
+                card.setOnLongClickListener(v -> {
+                    mine.remove(p);
+                    saveMyPhrases(mine);
+                    toast("سڕایەوە");
+                    showPhrases(tab);
+                    return true;
+                });
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
             lp.setMargins(0, dp(4), 0, dp(4));
             list.addView(card, lp);

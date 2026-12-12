@@ -209,6 +209,7 @@ public class SettingsActivity extends Activity {
     private void build() {
         root.removeAllViews();
         shortcutCard = null;
+        phraseCard = null;
 
         // header
         LinearLayout head = new LinearLayout(this);
@@ -271,6 +272,7 @@ public class SettingsActivity extends Activity {
                 "🎨 ستایلی خۆت: فۆنتی پیت، شێوەی دوگمە، قەبارەی پیت، و گۆڕینی خێرا بۆ ستایلی ئاسایی",
                 "🕌 ڕستەی ئایینی ئامادە",
                 "✒ ستایلی کوردی (کـ۪ـوردی، ڪـوردی، ک و ر د...)، چوارچێوەی ناو، و وێنەی نەستەعلیق",
+                "🔀 ڕێکخستنی شوێنی پیتەکان بە دڵی خۆت",
                 "🔒 هیچ مۆڵەتی ئینتەرنێتی نییە؛ لە خانەی وشەی نهێنی هیچ فێرنابێت"
         };
         for (String f : feats) {
@@ -371,6 +373,9 @@ public class SettingsActivity extends Activity {
         // shortcuts
         buildShortcuts();
 
+        // my phrases
+        buildMyPhrases();
+
         // dictionary
         LinearLayout c6 = card("فەرهەنگی تایبەت");
         TextView cnt = text("وشەی فێربوو: " + Kurdish.toKuDigits(String.valueOf(Dict.learnedCount(this))),
@@ -394,7 +399,7 @@ public class SettingsActivity extends Activity {
                 Toast.makeText(this, "t.me/professorkurdish", Toast.LENGTH_LONG).show();
             }
         });
-        c7.addView(text("پڕۆفیسۆربۆرد · وەشانی ٥.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
+        c7.addView(text("پڕۆفیسۆربۆرد · وەشانی ٦.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
                 + "دەستلێدانی درێژ لەسەر بۆشایی: گۆڕینی کیبۆرد · لەسەر 🌐: ڕێکخستنەکان", 13, 0xFF555555, false));
 
         updateStatus();
@@ -459,6 +464,49 @@ public class SettingsActivity extends Activity {
             list.add(new String[]{k, v});
             saveShortcuts(list);
             buildShortcuts();
+        });
+    }
+
+    private LinearLayout phraseCard;
+
+    private void buildMyPhrases() {
+        if (phraseCard == null) phraseCard = card("ڕستە ئامادەکانی خۆم");
+        else while (phraseCard.getChildCount() > 1) phraseCard.removeViewAt(1);
+        LinearLayout c = phraseCard;
+        c.addView(text("لە کیبۆرد: 💬 ← «هی خۆم»", 12.5f, 0xFF6B776F, false));
+        final List<String> list = new ArrayList<>();
+        for (String x : Prefs.s(this, Prefs.MY_PHRASES, "").split("\n")) if (!x.trim().isEmpty()) list.add(x);
+        for (int i = 0; i < list.size(); i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(rounded(0xFFF0F3F1, 10));
+            row.setPadding(dp(12), dp(8), dp(6), dp(8));
+            row.addView(text(list.get(i), 14, 0xFF333333, false), new LinearLayout.LayoutParams(0, WRAP, 1));
+            TextView del = text("✕", 18, RED, true);
+            del.setPadding(dp(10), dp(2), dp(10), dp(2));
+            del.setOnClickListener(x -> {
+                list.remove(idx);
+                Prefs.put(this, Prefs.MY_PHRASES, android.text.TextUtils.join("\n", list));
+                buildMyPhrases();
+            });
+            row.addView(del);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            c.addView(row, lp);
+        }
+        EditText ep = new EditText(this);
+        ep.setHint("ڕستەی نوێ بنووسە...");
+        ep.setTypeface(font);
+        c.addView(ep, new LinearLayout.LayoutParams(MATCH, WRAP));
+        bigButton(c, "+ زیادکردن", GREEN, x -> {
+            String v = ep.getText().toString().replace("\n", " ").trim();
+            if (v.isEmpty()) return;
+            list.remove(v);
+            list.add(0, v);
+            Prefs.put(this, Prefs.MY_PHRASES, android.text.TextUtils.join("\n", list));
+            buildMyPhrases();
         });
     }
 

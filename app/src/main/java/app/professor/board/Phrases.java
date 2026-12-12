@@ -4,7 +4,7 @@ package app.professor.board;
 public final class Phrases {
     private Phrases() {}
 
-    public static final String[] TABS = {"ئایینی", "سڵاو", "بۆنەکان", "خێرا", "دڵ", "کورتکراوەکانم"};
+    public static final String[] TABS = {"ئایینی", "سڵاو", "بۆنەکان", "خێرا", "دڵ", "هی خۆم"};
 
     public static final String[][] DATA = {
             {

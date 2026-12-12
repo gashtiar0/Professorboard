@@ -39,6 +39,8 @@ public final class Prefs {
     public static final String KEY_SHAPE = "key_shape";
     public static final String LABEL_SIZE = "label_size";
     public static final String STYLE_NORMAL = "style_normal";
+    public static final String MY_PHRASES = "my_phrases";
+    public static final String SWAPS = "swaps_";
 
     public static final String DEFAULT_SHORTCUTS =
             "سچ\tسڵاو، چۆنی؟\n" +
