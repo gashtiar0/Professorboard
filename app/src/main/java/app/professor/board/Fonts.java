@@ -10,10 +10,10 @@ import java.util.Map;
 public final class Fonts {
     private Fonts() {}
 
-    public static final String[] IDS = {"vazir", "naskh", "kufi", "sans", "amiri", "reem", "sheh", "system"};
-    public static final String[] NAMES = {"وەزیرمەتن", "نەسخ", "کوفی", "نۆتۆ سانس", "ئەمیری", "ڕیم کوفی", "شەهرەزاد", "فۆنتی مۆبایل"};
+    public static final String[] IDS = {"vazir", "naskh", "kufi", "sans", "amiri", "reem", "sheh", "nastaliq", "system"};
+    public static final String[] NAMES = {"وەزیرمەتن", "نەسخ", "کوفی", "نۆتۆ سانس", "ئەمیری", "ڕیم کوفی", "شەهرەزاد", "نەستەعلیق", "فۆنتی مۆبایل"};
     private static final String[] FILES = {"Vazirmatn.ttf", "NotoNaskh.ttf", "NotoKufi.ttf", "NotoSans.ttf",
-            "Amiri.ttf", "ReemKufi.ttf", "Scheherazade.ttf", null};
+            "Amiri.ttf", "ReemKufi.ttf", "Scheherazade.ttf", "NotoNastaliq.ttf", null};
 
     private static final Map<String, Typeface> CACHE = new HashMap<>();
 

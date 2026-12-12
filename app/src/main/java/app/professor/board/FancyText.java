@@ -98,6 +98,60 @@ public final class FancyText {
         }
     }
 
+    // ───────────── Kurdish / Arabic-script styles (work in every app) ─────────────
+    public static final String[] AR_IDS = {"kashida", "kashida2", "zak1", "zak2", "zak3", "zak4", "swash",
+            "shadda", "spaced", "arunder", "arstrike"};
+
+    private static boolean arLetter(char c) {
+        return Kurdish.isArabicScript(c) && Character.isLetter(c);
+    }
+
+    /** Converts one typed Kurdish/Arabic letter, given the character before the cursor. Null = unchanged. */
+    public static String mapAr(String style, char prev, char ch) {
+        if (!arLetter(ch)) return null;
+        boolean join = joinsNext(prev);
+        switch (style) {
+            case "kashida": return join ? "ــ" + ch : null;
+            case "kashida2": return join ? "ـــــ" + ch : null;
+            case "zak1": return join ? "ـ۪ـ" + ch : null;
+            case "zak2": return join ? "ـ٘ـ" + ch : null;
+            case "zak3": return join ? "ـۛـ" + ch : null;
+            case "zak4": return join ? "ـ꙰ـ" + ch : null;
+            case "swash": {
+                String c = ch == 'ک' || ch == 'ك' ? "ڪ" : String.valueOf(ch);
+                return (join ? "ـ" : "") + c;
+            }
+            case "shadda": return ch + "ّ";
+            case "spaced": return arLetter(prev) ? " " + ch : null;
+            case "arunder": return ch + "\u0332";
+            case "arstrike": return ch + "\u0336";
+            default: return null;
+        }
+    }
+
+    /** Applies a Latin style (when the letter is Latin) or an Arabic style (when it is Arabic) to a whole text. */
+    public static String apply(String latStyle, String arStyle, String text) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            char prev = b.length() > 0 ? b.charAt(b.length() - 1) : ' ';
+            String m = null;
+            if (arStyle != null && arLetter(ch)) {
+                m = mapAr(arStyle, prev, ch);
+            } else if (latStyle != null) {
+                m = map(latStyle, ch);
+            }
+            b.append(m == null ? String.valueOf(ch) : m);
+        }
+        return b.toString();
+    }
+
+    /** Decorative frames put around a whole name or text. */
+    public static final String[][] FRAMES = {
+            {"꧁", "꧂"}, {"✿", "✿"}, {"★彡", "彡★"}, {"『", "』"}, {"۞", "۞"}, {"﴿", "﴾"},
+            {"𓆩", "𓆪"}, {"♡", "♡"}, {"⚜", "⚜"}, {"〖", "〗"}, {"☆", "☆"}, {"↬", "↫"}
+    };
+
     /** Arabic-script letters that join to the following letter. */
     public static boolean joinsNext(char c) {
         if (!Kurdish.isArabicScript(c) || !Character.isLetter(c)) return false;
