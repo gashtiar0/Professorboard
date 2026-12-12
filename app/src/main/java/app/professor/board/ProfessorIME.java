@@ -1617,10 +1617,10 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         lh.setPadding(dp(6), dp(6), dp(6), dp(2));
         list.addView(lh);
         list.addView(layoutCards(false));
-        TextView th = label("ڕووکارەکان", 14, theme.text);
-        th.setTypeface(font, Typeface.BOLD);
-        th.setPadding(dp(6), dp(10), dp(6), dp(2));
-        list.addView(th);
+        TextView thTitle = label("ڕووکارەکان", 14, theme.text);
+        thTitle.setTypeface(font, Typeface.BOLD);
+        thTitle.setPadding(dp(6), dp(10), dp(6), dp(2));
+        list.addView(thTitle);
         String current = Prefs.s(this, Prefs.THEME, "light");
         LinearLayout row = null;
         for (int i = 0; i < Theme.IDS.length; i++) {
