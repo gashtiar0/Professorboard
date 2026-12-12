@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Draws the keys and handles touches: long-press alternates, space-bar cursor, swipe-delete words. */
+/** Draws the keys and handles touches: long-press alternates, menus, space-bar cursor, swipe-delete words. */
 public class KeyboardView extends View {
 
     public interface Listener {
@@ -25,18 +25,23 @@ public class KeyboardView extends View {
         void onFeedback();
     }
 
-    public static final int SPACE_LONG = -20, LANG_LONG = -21;
+    public interface MenuListener {
+        void onPick(int index);
+    }
+
+    /** Long-press codes sent to the listener. */
+    public static final int SPACE_LONG = -20, SYM_LONG = -21, LANG_LONG = -22, ENTER_LONG = -23;
 
     private static final int M_NONE = 0, M_CURSOR = 1, M_DELSWIPE = 2;
 
     private Listener listener;
     private Layouts.KbLayout layout;
-    private Theme theme = Theme.get("dark");
+    private Theme theme = Theme.get("light");
     private Typeface font = Typeface.DEFAULT;
     private final float density;
     private float keyH;
     private int shift;
-    private String enterLabel = "↵";
+    private String enterIcon = "enter";
     private String spaceLabel = "";
     private boolean preview = true;
     private boolean hints = true;
@@ -53,10 +58,19 @@ public class KeyboardView extends View {
     private int delWords = 0;
     private int repeatCount = 0;
 
+    // long-press alternates
     private List<String> popAlts;
     private final RectF popRect = new RectF();
     private int popSel = -1;
     private float popCell;
+
+    // vertical menu (languages)
+    private List<String> menuItems;
+    private MenuListener menuListener;
+    private final RectF menuRect = new RectF();
+    private float menuRowH;
+    private int menuSel = -1;
+    private boolean menuFromLongPress;
 
     private final Runnable longPress = new Runnable() {
         @Override public void run() { onLongPress(); }
@@ -76,7 +90,7 @@ public class KeyboardView extends View {
     public KeyboardView(Context c) {
         super(c);
         density = c.getResources().getDisplayMetrics().density;
-        keyH = 52 * density;
+        keyH = 54 * density;
         txt.setTextAlign(Paint.Align.CENTER);
     }
 
@@ -86,18 +100,17 @@ public class KeyboardView extends View {
 
     public void setLayout(Layouts.KbLayout l) {
         cancelTouch();
+        closeMenu();
         layout = l;
         requestLayout();
         layoutKeys();
         invalidate();
     }
 
-    public Layouts.KbLayout getLayoutDef() { return layout; }
-
     public void setTheme(Theme t) { theme = t; invalidate(); }
     public void setFont(Typeface f) { font = f == null ? Typeface.DEFAULT : f; invalidate(); }
     public void setShift(int s) { shift = s; invalidate(); }
-    public void setEnterLabel(String s) { enterLabel = s; invalidate(); }
+    public void setEnterIcon(String s) { enterIcon = s; invalidate(); }
     public void setSpaceLabel(String s) { spaceLabel = s == null ? "" : s; invalidate(); }
     public void setPreview(boolean p) { preview = p; }
     public void setHints(boolean h) { hints = h; invalidate(); }
@@ -109,7 +122,7 @@ public class KeyboardView extends View {
 
     public int desiredHeight() {
         int rows = layout == null ? 4 : layout.rows.size();
-        return (int) (rows * keyH + dp(8));
+        return (int) (rows * keyH + dp(10));
     }
 
     @Override
@@ -126,12 +139,12 @@ public class KeyboardView extends View {
     private void layoutKeys() {
         if (layout == null || getWidth() == 0) return;
         float width = getWidth();
-        float top = dp(4);
+        float top = dp(5);
         for (List<Layouts.Key> row : layout.rows) {
             float total = 0;
             for (Layouts.Key k : row) total += k.w;
-            float unit = (width - dp(4)) / total;
-            float x = dp(2);
+            float unit = (width - dp(6)) / total;
+            float x = dp(3);
             for (Layouts.Key k : row) {
                 k.r.set(x, top, x + k.w * unit, top + keyH);
                 x += k.w * unit;
@@ -168,104 +181,193 @@ public class KeyboardView extends View {
         return s;
     }
 
-    private String labelFor(Layouts.Key k) {
-        switch (k.code) {
-            case Layouts.SHIFT:
-                if (layout != null && layout.latin) return shift == 2 ? "⇪" : "⇧";
-                return k.label;
-            case Layouts.ENTER:
-                return enterLabel;
-            case Layouts.SPACE:
-                return spaceLabel;
-            case Layouts.DEL:
-                if (mode == M_DELSWIPE && k == pressed) return "⌫ ×" + delWords;
-                return "⌫";
-            case 0:
-                if (layout != null && layout.latin && shift > 0) return k.label.toUpperCase(Locale.ROOT);
-                return k.label;
-            default:
-                return k.label;
+    private String letterLabel(Layouts.Key k) {
+        if (k.code == Layouts.DEL && mode == M_DELSWIPE && k == pressed) {
+            return Kurdish.toKuDigits("×" + delWords);
         }
+        if (k.code == 0 && layout != null && layout.latin && shift > 0) return k.label.toUpperCase(Locale.ROOT);
+        return k.label;
     }
 
-    private void drawCentered(Canvas c, String s, float cx, float cy) {
+    private void drawText(Canvas c, String s, float cx, float cy, float size, int color) {
+        txt.setTextSize(size);
+        txt.setColor(color);
+        float w = txt.measureText(s);
+        float max = size * 4.2f;
+        if (w > max && s.length() > 2) txt.setTextSize(size * max / w);
         float base = cy - (txt.descent() + txt.ascent()) / 2f;
         c.drawText(s, cx, base, txt);
     }
+
+    private void keyShape(Canvas c, RectF r, int color, float rad) {
+        fill.setColor(theme.shadow);
+        tmp.set(r.left, r.top + dp(1.3f), r.right, r.bottom + dp(1.3f));
+        c.drawRoundRect(tmp, rad, rad, fill);
+        fill.setColor(color);
+        c.drawRoundRect(r, rad, rad, fill);
+    }
+
+    private final RectF keyR = new RectF();
 
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(theme.bg);
         if (layout == null) return;
-        float gx = dp(2.5f), gy = dp(3.5f), rad = dp(7);
+        float gx = dp(3f), gy = dp(4.5f), rad = dp(8);
         txt.setTypeface(font);
         for (List<Layouts.Key> row : layout.rows) {
             for (Layouts.Key k : row) {
                 boolean special = isSpecial(k);
                 int col;
-                if (k == pressed && popAlts == null) col = theme.keyPressed;
+                if (k == pressed && popAlts == null && menuItems == null) col = special ? theme.keyPressed : theme.keyPressed;
                 else if (k.code == Layouts.ENTER) col = theme.enterBg;
                 else if (special) col = theme.special;
                 else col = theme.key;
-                if (k.code == Layouts.SHIFT && shift > 0 && layout.latin) col = theme.accent;
-                tmp.set(k.r.left + gx, k.r.top + gy, k.r.right - gx, k.r.bottom - gy);
-                fill.setColor(col);
-                canvas.drawRoundRect(tmp, rad, rad, fill);
+                if (k.code == Layouts.SHIFT && shift > 0 && layout.latin) col = theme.key;
+                keyR.set(k.r.left + gx, k.r.top + gy, k.r.right - gx, k.r.bottom - gy);
+                keyShape(canvas, keyR, col, rad);
 
-                String label = labelFor(k);
                 int tc = k.code == Layouts.ENTER ? theme.enterText : (special ? theme.specialText : theme.text);
-                if (k.code == Layouts.SHIFT && shift > 0 && layout.latin) tc = theme.bg;
-                txt.setColor(k.code == Layouts.SPACE ? theme.subText : tc);
-                int len = label.codePointCount(0, label.length());
-                float size;
-                if (k.code == Layouts.SPACE) size = keyH * 0.25f;
-                else if (len <= 1) size = keyH * 0.44f;
-                else if (len <= 3) size = keyH * 0.31f;
-                else size = keyH * 0.24f;
-                txt.setTextSize(size);
-                drawCentered(canvas, label, tmp.centerX(), tmp.centerY());
+                float cx = keyR.centerX();
+                float cy = keyR.centerY();
+                float isz = Math.min(keyR.height(), keyR.width()) * 0.5f;
 
-                if (hints && k.code == 0 && k.alts.length > 0) {
-                    txt.setTextSize(keyH * 0.19f);
-                    txt.setColor(theme.subText);
-                    canvas.drawText(displayText(k.alts[0]), tmp.right - dp(7), tmp.top + keyH * 0.24f, txt);
+                switch (k.code) {
+                    case Layouts.SHIFT:
+                        if (layout.latin) {
+                            String ic = shift == 2 ? "caps" : "shift";
+                            Icons.draw(canvas, ic, cx - isz / 2, cy - isz / 2, isz,
+                                    shift > 0 ? theme.accent : tc, shift > 0);
+                        } else {
+                            drawText(canvas, k.label, cx, cy, keyH * 0.3f, tc);
+                        }
+                        break;
+                    case Layouts.DEL:
+                        if (mode == M_DELSWIPE && k == pressed) drawText(canvas, letterLabel(k), cx, cy, keyH * 0.32f, tc);
+                        else Icons.draw(canvas, "del", cx - isz / 2, cy - isz / 2, isz, tc, false);
+                        break;
+                    case Layouts.ENTER:
+                        Icons.draw(canvas, enterIcon, cx - isz / 2, cy - isz / 2, isz, tc, false);
+                        break;
+                    case Layouts.LANG:
+                        Icons.draw(canvas, "globe", cx - isz / 2, cy - isz / 2 + dp(2), isz, tc, false);
+                        break;
+                    case Layouts.SPACE:
+                        drawText(canvas, spaceLabel, cx, cy + dp(1), keyH * 0.27f, theme.subText);
+                        break;
+                    case Layouts.SYM:
+                    case Layouts.ABC:
+                    case Layouts.SYM2:
+                        drawText(canvas, k.label, cx, cy + dp(3), keyH * 0.3f, tc);
+                        break;
+                    default: {
+                        String label = letterLabel(k);
+                        int len = label.codePointCount(0, label.length());
+                        float size = len <= 1 ? keyH * 0.46f : (len <= 3 ? keyH * 0.32f : keyH * 0.24f);
+                        boolean hasHint = hints && k.alts.length > 0;
+                        drawText(canvas, label, cx, cy + (hasHint ? dp(3.5f) : 0), size, tc);
+                        if (hasHint) {
+                            drawText(canvas, displayText(k.alts[0]), cx, keyR.top + keyH * 0.17f, keyH * 0.2f, theme.subText);
+                        }
+                        break;
+                    }
+                }
+                if (hints && k.hintIcon != null) {
+                    float hs = keyH * 0.24f;
+                    Icons.draw(canvas, k.hintIcon, keyR.left + dp(4), keyR.top + dp(3), hs, theme.subText, false);
                 }
             }
         }
 
         // key preview bubble
-        if (preview && pressed != null && popAlts == null && pressed.code == 0 && mode == M_NONE) {
-            float bw = Math.max(pressed.r.width(), dp(42)) * 1.1f;
-            float bh = keyH * 1.05f;
+        if (preview && pressed != null && popAlts == null && menuItems == null && pressed.code == 0 && mode == M_NONE) {
+            float bw = Math.max(pressed.r.width(), dp(44)) * 1.08f;
+            float bh = keyH * 1.08f;
             float left = pressed.r.centerX() - bw / 2f;
             left = Math.max(dp(2), Math.min(left, getWidth() - bw - dp(2)));
-            float top = pressed.r.top - bh;
+            float top = pressed.r.top - bh + dp(4);
             if (top < 0) top = 0;
             tmp.set(left, top, left + bw, top + bh);
-            fill.setColor(theme.popupBg);
-            canvas.drawRoundRect(tmp, rad, rad, fill);
-            txt.setColor(theme.text);
-            txt.setTextSize(keyH * 0.55f);
-            drawCentered(canvas, labelFor(pressed), tmp.centerX(), tmp.centerY());
+            RectF b = new RectF(tmp);
+            keyShape(canvas, b, theme.popupBg, rad);
+            drawText(canvas, displayText(pressed.text.isEmpty() ? pressed.label : pressed.text),
+                    b.centerX(), b.centerY(), keyH * 0.56f, theme.text);
         }
 
-        // long-press popup
+        // long-press alternates
         if (popAlts != null) {
-            fill.setColor(theme.popupBg);
-            tmp.set(popRect);
-            canvas.drawRoundRect(tmp, rad, rad, fill);
+            RectF b = new RectF(popRect);
+            keyShape(canvas, b, theme.popupBg, rad);
             for (int i = 0; i < popAlts.size(); i++) {
                 float l = popRect.left + i * popCell;
-                tmp.set(l + dp(2), popRect.top + dp(2), l + popCell - dp(2), popRect.bottom - dp(2));
+                tmp.set(l + dp(3), popRect.top + dp(3), l + popCell - dp(3), popRect.bottom - dp(3));
                 if (i == popSel) {
                     fill.setColor(theme.accent);
                     canvas.drawRoundRect(tmp, rad, rad, fill);
                 }
-                txt.setColor(i == popSel ? theme.bg : theme.text);
-                txt.setTextSize(keyH * 0.42f);
-                drawCentered(canvas, displayText(popAlts.get(i)), tmp.centerX(), tmp.centerY());
+                drawText(canvas, displayText(popAlts.get(i)), tmp.centerX(), tmp.centerY(), keyH * 0.42f,
+                        i == popSel ? 0xFFFFFFFF : theme.text);
             }
         }
+
+        // vertical menu
+        if (menuItems != null) {
+            fill.setColor(0x33000000);
+            canvas.drawRect(0, 0, getWidth(), getHeight(), fill);
+            RectF b = new RectF(menuRect);
+            keyShape(canvas, b, theme.popupBg, dp(14));
+            for (int i = 0; i < menuItems.size(); i++) {
+                float t = menuRect.top + dp(6) + i * menuRowH;
+                tmp.set(menuRect.left + dp(6), t, menuRect.right - dp(6), t + menuRowH);
+                if (i == menuSel) {
+                    fill.setColor(theme.keyPressed);
+                    canvas.drawRoundRect(tmp, dp(10), dp(10), fill);
+                }
+                String s = menuItems.get(i);
+                boolean action = s.startsWith("+") || s.startsWith("⌨");
+                drawText(canvas, s, tmp.centerX(), tmp.centerY(), keyH * (action ? 0.3f : 0.36f),
+                        action ? theme.subText : theme.text);
+            }
+        }
+    }
+
+    // ───────────────────────── menu ─────────────────────────
+
+    public void showMenu(List<String> items, MenuListener l, boolean fromLongPress) {
+        menuItems = new ArrayList<>(items);
+        menuListener = l;
+        menuFromLongPress = fromLongPress;
+        menuSel = -1;
+        menuRowH = Math.min(keyH * 0.95f, (getHeight() - dp(16)) / Math.max(1, items.size()));
+        float w = Math.min(getWidth() * 0.62f, dp(300));
+        float h = menuRowH * items.size() + dp(12);
+        float left = (getWidth() - w) / 2f;
+        float top = Math.max(dp(4), (getHeight() - h) / 2f);
+        menuRect.set(left, top, left + w, top + h);
+        invalidate();
+    }
+
+    public boolean menuOpen() {
+        return menuItems != null;
+    }
+
+    private void closeMenu() {
+        menuItems = null;
+        menuListener = null;
+        menuSel = -1;
+        invalidate();
+    }
+
+    private int menuIndexAt(float x, float y) {
+        if (menuItems == null || !menuRect.contains(x, y)) return -1;
+        int i = (int) ((y - menuRect.top - dp(6)) / menuRowH);
+        return i >= 0 && i < menuItems.size() ? i : -1;
+    }
+
+    private void pickMenu(int i) {
+        MenuListener l = menuListener;
+        closeMenu();
+        if (l != null && i >= 0) l.onPick(i);
     }
 
     // ───────────────────────── touch ─────────────────────────
@@ -273,6 +375,38 @@ public class KeyboardView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
+        if (menuItems != null) {
+            int idx = e.getActionIndex();
+            float x = e.getX(idx), y = e.getY(idx);
+            switch (action) {
+                case MotionEvent.ACTION_DOWN:
+                    menuFromLongPress = false;
+                    menuSel = menuIndexAt(x, y);
+                    if (menuSel < 0) closeMenu();
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    int i = menuIndexAt(e.getX(), e.getY());
+                    if (i != menuSel) {
+                        menuSel = i;
+                        invalidate();
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP: {
+                    int i = menuIndexAt(e.getX(), e.getY());
+                    if (i >= 0) pickMenu(i);
+                    else if (!menuFromLongPress) closeMenu();
+                    menuFromLongPress = false;
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    closeMenu();
+                    return true;
+                default:
+                    return true;
+            }
+        }
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
                 int idx = e.getActionIndex();
@@ -281,7 +415,6 @@ public class KeyboardView extends View {
                 return true;
             }
             case MotionEvent.ACTION_POINTER_DOWN: {
-                // fast typing: the previous finger's key is typed immediately
                 if (pressed != null && popAlts == null && mode == M_NONE && pressed.code != Layouts.DEL) {
                     Layouts.Key k = pressed;
                     clearTimers();
@@ -303,14 +436,14 @@ public class KeyboardView extends View {
             case MotionEvent.ACTION_POINTER_UP: {
                 int idx = e.getActionIndex();
                 if (e.getPointerId(idx) == activePointer) {
-                    endTouch(e.getX(idx));
+                    endTouch();
                     activePointer = -1;
                 }
                 return true;
             }
             case MotionEvent.ACTION_UP: {
                 int idx = e.findPointerIndex(activePointer);
-                if (idx >= 0) endTouch(e.getX(idx));
+                if (idx >= 0) endTouch();
                 activePointer = -1;
                 return true;
             }
@@ -376,6 +509,7 @@ public class KeyboardView extends View {
                 mode = M_CURSOR;
                 handler.removeCallbacks(longPress);
                 lastX = x;
+                invalidate();
             }
             if (mode == M_CURSOR && listener != null) {
                 float step = dp(11);
@@ -407,7 +541,7 @@ public class KeyboardView extends View {
         }
     }
 
-    private void endTouch(float x) {
+    private void endTouch() {
         clearTimers();
         if (popAlts != null) {
             if (popSel >= 0 && popSel < popAlts.size() && listener != null) listener.onText(popAlts.get(popSel));
@@ -430,7 +564,7 @@ public class KeyboardView extends View {
             for (int i = 0; i < words; i++) listener.onDeleteWord();
             return;
         }
-        if (k.code == Layouts.DEL) return; // already handled on touch-down
+        if (k.code == Layouts.DEL) return;
         fire(k);
     }
 
@@ -440,17 +574,23 @@ public class KeyboardView extends View {
         else listener.onText(k.text);
     }
 
+    private void longAction(int code) {
+        clearTimers();
+        pressed = null;
+        mode = M_NONE;
+        invalidate();
+        listener.onFeedback();
+        listener.onSpecial(code);
+    }
+
     private void onLongPress() {
         if (pressed == null || mode != M_NONE || listener == null) return;
-        if (pressed.code == Layouts.SPACE) {
-            cancelTouch();
-            listener.onSpecial(SPACE_LONG);
-            return;
-        }
-        if (pressed.code == Layouts.LANG || pressed.code == Layouts.EMOJI) {
-            cancelTouch();
-            listener.onSpecial(LANG_LONG);
-            return;
+        switch (pressed.code) {
+            case Layouts.SPACE: longAction(SPACE_LONG); return;
+            case Layouts.SYM: longAction(SYM_LONG); return;
+            case Layouts.LANG: longAction(LANG_LONG); return;
+            case Layouts.ENTER: longAction(ENTER_LONG); return;
+            default: break;
         }
         if (pressed.alts == null || pressed.alts.length == 0) return;
         popAlts = new ArrayList<>();
@@ -464,9 +604,8 @@ public class KeyboardView extends View {
             w = popCell * popAlts.size();
         }
         float left = pressed.r.centerX() - popCell / 2f;
-        // keep the first alternate right above the finger when possible
         left = Math.max(dp(2), Math.min(left, getWidth() - w - dp(2)));
-        float top = pressed.r.top - keyH;
+        float top = pressed.r.top - keyH + dp(2);
         if (top < 0) top = 0;
         popRect.set(left, top, left + w, top + keyH * 0.95f);
         popSel = 0;

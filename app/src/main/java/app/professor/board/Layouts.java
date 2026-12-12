@@ -20,6 +20,7 @@ public final class Layouts {
         public int code = 0;
         public String[] alts = new String[0];
         public float w = 1f;
+        public String hintIcon = null;
         public final RectF r = new RectF();
     }
 
@@ -37,10 +38,10 @@ public final class Layouts {
 
     // ───────────── Sorani (Kurdish phonetic arrangement) ─────────────
     private static final String[] SO = {
-            "ق و¦ۆؤ ە¦هةھ ر¦ڕ ت¦ط ی¦يى ێ ئ¦ءأإ ۆ¦ؤ پ¦ث ع¦غ",
-            "ا¦آأإ س¦صث ش د¦ذ ف¦ڤ گ¦غ ه¦ھحە ژ ک¦ك ل¦ڵ ڵ¦ل",
-            "{shift}§1.2 ز¦ضظذ خ¦غ ج چ ڤ ب ن م ح¦ه ڕ¦ر {del}§1.2",
-            "{sym}§1.5 {lang} {emoji} ،¦؛:«»\"- {space}§4 .¦؟!…:- {enter}§1.5"
+            "ق و¦ۆؤ ە¦هةھ ر¦ڕ ت¦ط ی¦يى ێ¦ي ئ¦ءأإع ۆ¦ؤ پ¦ث ع¦غ",
+            "ا¦آأإ س¦صث ش¦# د¦ذ ف¦ڤ گ¦غ ه¦ھحە ژ¦= ک¦ك ل¦ڵ ڵ¦ل",
+            "{shift}§1.2 ز¦ضظذ خ¦غ ج¦& چ¦* ڤ¦! ب¦( ن¦) م¦/ ح¦ه ڕ¦ر {del}§1.2",
+            "{sym}§1.5 ،¦,؛:«»\"- {lang} {space}§4.2 .¦؟!…:- {enter}§1.5"
     };
 
     // Arabic diacritics and extra letters (Sorani / Arabic shift layer)
@@ -53,17 +54,17 @@ public final class Layouts {
     // ───────────── Kurmanji / Kurdish Latin ─────────────
     private static final String[] KU = {
             "q w e¦êéèë r¦ř t y u¦ûüú i¦îíï o¦öóô p û",
-            "a¦âáàä s¦şß d f g¦ğ h¦ḧ j k l¦ł ş ê",
-            "{shift}§1.2 z x¦ẍ c¦ç ç v b n m î {del}§1.2",
-            "{sym}§1.5 {lang} {emoji} ,¦;:'\"- {space}§4 .¦?!…:- {enter}§1.5"
+            "a¦@âáàä s¦#şß d¦& f¦* g¦-ğ h¦+ḧ j¦= k¦( l¦)ł ş¦\" ê¦'",
+            "{shift}§1.2 z¦_ x¦$ẍ c¦ç ç¦: v¦; b¦! n¦? m¦/ î¦' {del}§1.2",
+            "{sym}§1.5 ,¦;:'\"- {lang} {space}§4.2 .¦?!…:- {enter}§1.5"
     };
 
     // ───────────── English ─────────────
     private static final String[] EN = {
             "q w e¦éèêë r t y u¦úüûù i¦íïîì o¦óöôò p",
-            "a¦áàâäã s¦ß d f g h j k l",
-            "{shift}§1.5 z x c¦çć v b n¦ñ m {del}§1.5",
-            "{sym}§1.5 {lang} {emoji} ,¦;:'\"- {space}§4 .¦?!…:- {enter}§1.5"
+            "a¦@áàâäã s¦#ß d¦& f¦* g¦- h¦+ j¦= k¦( l¦)",
+            "{shift}§1.5 z¦_ x¦$ c¦\"çć v¦' b¦: n¦;ñ m¦/ {del}§1.5",
+            "{sym}§1.5 ,¦;:'\"- {lang} {space}§4.2 .¦?!…:- {enter}§1.5"
     };
 
     // ───────────── Arabic ─────────────
@@ -71,29 +72,29 @@ public final class Layouts {
             "ض ص ث ق ف غ ع ه¦ة خ ح ج",
             "ش س ي¦ى ب ل ا¦أإآ ت ن م ك¦گ ط",
             "{shift}§1.2 ذ ء¦ئ ؤ ر ى ة و ز ظ د {del}§1.2",
-            "{sym}§1.5 {lang} {emoji} ،¦؛:«» {space}§4 .¦؟!…: {enter}§1.5"
+            "{sym}§1.5 ،¦,؛:«» {lang} {space}§4.2 .¦؟!…: {enter}§1.5"
     };
 
     private static final String[] SYM_LATIN = {
             "1 2 3 4 5 6 7 8 9 0",
-            "@ #¦№ $¦€£¥¢₹ %¦‰٪ & -¦–—_ +¦± (¦<[{ )¦>]} /¦\\÷",
+            "@ # $¦€£¥¢₹ _ &¦¶ -¦–— +¦± (¦<[{ )¦>]} /¦\\",
             "{sym2}§1.4 *¦★†‡ \"¦“”«» '¦‘’‹› :¦؛ ;¦؛ !¦¡ ?¦¿؟ {del}§1.4",
-            "{abc}§1.5 {lang} ,¦، {space}§4 .¦… {enter}§1.5"
+            "{abc}§1.5 ,¦، {lang} {space}§4.2 .¦… {enter}§1.5"
     };
 
     private static final String[] SYM_KU = {
             "1 2 3 4 5 6 7 8 9 0",
-            "@ #¦№ $¦€£¥¢₹ ٪¦%‰ & -¦–—_ +¦± (¦<[{ )¦>]} /¦\\÷",
+            "@ # $¦€£¥¢₹ ٪¦%‰ & -¦–—_ +¦± (¦<[{ )¦>]} /¦\\÷",
             "{sym2}§1.4 *¦★†‡ «¦\"“” »¦'‘’ :¦: ؛¦; !¦¡ ؟¦?¿ {del}§1.4",
-            "{abc}§1.5 {lang} ،¦, {space}§4 .¦… {enter}§1.5"
+            "{abc}§1.5 ،¦, {lang} {space}§4.2 .¦… {enter}§1.5"
     };
 
     private static final String[] SYM_PAGE2 = {
             "~ ` | • √ π ÷ × ¶ ∆",
-            "£ € ¥ ¢ ^ ° = { } \\",
-            "« » ؟ ؛ ٪ … – — ∞ ≠",
-            "{sym}§1.4 © ® ™ ✓ [ ] ☀ {del}§1.4",
-            "{abc}§1.5 {lang} < {space}§4 > {enter}§1.5"
+            "£ ¢ € ¥ ^ °¦′″ = { } \\",
+            "« » ٪¦%‰ … – — ∞ ≠ ≈ ☀",
+            "{sym}§1.4 © ® ™ ✓¦✔✗ [ ] < > {del}§1.4",
+            "{abc}§1.5 ،¦, {lang} {space}§4.2 .¦… {enter}§1.5"
     };
 
     private static final String[] NUMPAD = {
@@ -252,12 +253,12 @@ public final class Layouts {
         switch (name) {
             case "shift": k.code = SHIFT; k.label = "⇧"; break;
             case "del": k.code = DEL; k.label = "⌫"; break;
-            case "enter": k.code = ENTER; k.label = "↵"; break;
-            case "space": k.code = SPACE; k.label = ""; k.text = " "; break;
-            case "sym": k.code = SYM; k.label = "?123"; break;
+            case "enter": k.code = ENTER; k.label = ""; k.hintIcon = "emoji"; break;
+            case "space": k.code = SPACE; k.label = ""; k.text = " "; k.hintIcon = "globe"; break;
+            case "sym": k.code = SYM; k.label = "?123"; k.hintIcon = "gear"; break;
             case "sym2": k.code = SYM2; k.label = "=\\<"; break;
             case "abc": k.code = ABC; k.label = "ABC"; break;
-            case "lang": k.code = LANG; k.label = "🌐"; break;
+            case "lang": k.code = LANG; k.label = ""; k.hintIcon = "clip"; break;
             case "emoji": k.code = EMOJI; k.label = "☺"; break;
             case "zwnj": k.code = 0; k.text = "‌"; k.label = "نیوە"; break;
             default: k.code = 0; k.text = name; k.label = name; break;

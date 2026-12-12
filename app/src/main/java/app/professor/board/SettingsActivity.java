@@ -208,7 +208,9 @@ public class SettingsActivity extends Activity {
                 "⚡ کورتکراوە: چەند پیتێک دەبێتە ڕستەیەکی تەواو",
                 "👆 ڕاکێشانی دوگمەی بۆشایی بۆ جوڵاندنی نیشاندەر، و ⌫ بۆ سڕینەوەی وشە",
                 "📅 بەرواری کوردی (ساڵی کوردی) بە یەک دەستلێدان",
-                "🤚 دۆخی یەک دەست، ٥ ڕووکار، کیبۆردی ژمارە بۆ خانەی ژمارە",
+                "🤚 دۆخی یەک دەست، ٩ ڕووکار، کیبۆردی ژمارە بۆ خانەی ژمارە",
+                "✦ فۆنتی جوان (𝓢𝓬𝓻𝓲𝓹𝓽، 𝐁𝐨𝐥𝐝، کـــشیدە...) بۆ هەموو ئەپەکان",
+                "😀 هەموو ئیمۆجییەکان تا نوێترین وەشان (Emoji 17) و ڕەنگی پێست",
                 "🔒 هیچ مۆڵەتی ئینتەرنێتی نییە؛ لە خانەی وشەی نهێنی هیچ فێرنابێت"
         };
         for (String f : feats) {
@@ -220,7 +222,7 @@ public class SettingsActivity extends Activity {
         // appearance
         LinearLayout c2 = card("ڕووکار");
         RadioGroup rg = new RadioGroup(this);
-        String curTheme = Prefs.s(this, Prefs.THEME, "dark");
+        String curTheme = Prefs.s(this, Prefs.THEME, "light");
         for (int i = 0; i < Theme.IDS.length; i++) {
             RadioButton rb = new RadioButton(this);
             rb.setText(Theme.NAMES[i]);

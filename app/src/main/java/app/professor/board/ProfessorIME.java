@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
@@ -31,6 +32,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
@@ -43,6 +47,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final int CTRL = KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
+    private static final int SHIFTM = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+    private static final String[] TONES = {"🏻", "🏼", "🏽", "🏾", "🏿"};
 
     private LinearLayout root;
     private LinearLayout strip;
@@ -65,11 +72,17 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private int shift = 0;
     private long lastShiftTime = 0;
     private long lastSpaceTime = 0;
-    private boolean numberMode, incognito, latinField, translit, autoSpaced, forceTools, selMode;
+    private boolean numberMode, incognito, latinField, translit, autoSpaced, forceTools, selMode, clipEdit;
+    private String fancy = null;
     private final StringBuilder latinBuf = new StringBuilder();
     private final List<String> suggestions = new ArrayList<>();
     private String curWord = "";
     private final Map<String, String> shortcuts = new HashMap<>();
+
+    // emoji data (loaded once)
+    private List<List<String>> emojiGroups;
+    private final java.util.HashSet<String> toneable = new java.util.HashSet<>();
+    private static final String[] EMOJI_TABS = {"🕘", "😀", "👋", "🐻", "🍔", "✈️", "⚽", "💡", "🔣", "🏳️"};
 
     // prefs
     private boolean pSuggest, pLearn, pAutoR, pAutoCap, pDouble, pKuDigits, pShortcuts, pClip,
@@ -117,7 +130,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     private void loadPrefs() {
-        theme = Theme.get(Prefs.s(this, Prefs.THEME, "dark"));
+        theme = Theme.get(Prefs.s(this, Prefs.THEME, "light"));
         pSuggest = Prefs.b(this, Prefs.SUGGEST, true);
         pLearn = Prefs.b(this, Prefs.LEARN, true);
         pAutoR = Prefs.b(this, Prefs.AUTO_R, true);
@@ -170,7 +183,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(strip, new LinearLayout.LayoutParams(MATCH, dp(46)));
+        strip.setPadding(dp(6), dp(5), dp(6), dp(3));
+        root.addView(strip, new LinearLayout.LayoutParams(MATCH, dp(54)));
 
         area = new FrameLayout(this);
         root.addView(area, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -198,8 +212,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private void applyOneHand() {
         if (area == null) return;
         int side = (int) (getResources().getDisplayMetrics().widthPixels * 0.17f);
-        if (pOneHand == 1) area.setPadding(side, 0, 0, 0);        // keys on the right
-        else if (pOneHand == 2) area.setPadding(0, 0, side, 0);   // keys on the left
+        if (pOneHand == 1) area.setPadding(side, 0, 0, 0);
+        else if (pOneHand == 2) area.setPadding(0, 0, side, 0);
         else area.setPadding(0, 0, 0, 0);
         area.setBackgroundColor(theme.bg);
         area.requestLayout();
@@ -230,10 +244,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 || var == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                 || var == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
                 || var == InputType.TYPE_TEXT_VARIATION_URI);
+        if (pwd) fancy = null;
 
         applyLook();
         buildBase();
-        kv.setEnterLabel(enterLabel(ei));
+        kv.setEnterIcon(enterIcon(ei));
         updateShiftAuto();
         refreshSuggestions();
     }
@@ -256,7 +271,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             if (ic != null) ic.finishComposingText();
             latinBuf.setLength(0);
         }
-        refreshSuggestions();
+        if (panel == null) refreshSuggestions();
         updateShiftAuto();
     }
 
@@ -279,7 +294,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         cur = l;
         kv.setLayout(l);
         kv.setShift(l.latin ? shift : 0);
-        kv.setSpaceLabel(l.spaceName);
+        kv.setSpaceLabel(fancy != null ? "✦ " + base.spaceName : l.spaceName);
         if (panel != null) {
             ViewGroup.LayoutParams lp = panel.getLayoutParams();
             lp.height = kv.desiredHeight();
@@ -291,16 +306,15 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         return base != null && !base.latin;
     }
 
-    private String enterLabel(EditorInfo ei) {
-        if ((ei.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "↵";
+    private String enterIcon(EditorInfo ei) {
+        if ((ei.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "enter";
         switch (ei.imeOptions & EditorInfo.IME_MASK_ACTION) {
-            case EditorInfo.IME_ACTION_GO: return "➜";
-            case EditorInfo.IME_ACTION_NEXT: return "⇥";
-            case EditorInfo.IME_ACTION_PREVIOUS: return "⇤";
-            case EditorInfo.IME_ACTION_SEARCH: return "🔍";
-            case EditorInfo.IME_ACTION_SEND: return "➤";
-            case EditorInfo.IME_ACTION_DONE: return "✓";
-            default: return "↵";
+            case EditorInfo.IME_ACTION_GO:
+            case EditorInfo.IME_ACTION_NEXT: return "go";
+            case EditorInfo.IME_ACTION_SEARCH: return "search";
+            case EditorInfo.IME_ACTION_SEND: return "send";
+            case EditorInfo.IME_ACTION_DONE: return "done";
+            default: return "enter";
         }
     }
 
@@ -331,13 +345,26 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         return !Kurdish.isWordChar(b.charAt(b.length() - 1));
     }
 
+    private String applyFancy(InputConnection ic, String out) {
+        if (fancy == null || out.length() != 1) return out;
+        char ch = out.charAt(0);
+        if ("kashida".equals(fancy)) {
+            if (Kurdish.isArabicScript(ch) && Character.isLetter(ch)) {
+                CharSequence b = ic.getTextBeforeCursor(1, 0);
+                if (b != null && b.length() == 1 && FancyText.joinsNext(b.charAt(0))) return "ــ" + out;
+            }
+            return out;
+        }
+        String m = FancyText.map(fancy, ch);
+        return m == null ? out : m;
+    }
+
     @Override
     public void onText(String t) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         forceTools = false;
 
-        // live Latin → Sorani typing
         if (translit && cur == base && base.latin && !latinField && isLetterText(t)) {
             latinBuf.append(t.toLowerCase(Locale.ROOT));
             ic.setComposingText(Kurdish.latinToSorani(latinBuf.toString()), 1);
@@ -346,9 +373,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         if (latinBuf.length() > 0) {
             ic.finishComposingText();
             latinBuf.setLength(0);
-            if (t.length() == 1 && ",?;".indexOf(t.charAt(0)) >= 0) {
-                t = Kurdish.latinToSorani(t);
-            }
+            if (t.length() == 1 && ",?;".indexOf(t.charAt(0)) >= 0) t = Kurdish.latinToSorani(t);
         }
 
         String out = t;
@@ -362,7 +387,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         autoSpaced = false;
 
         if (!isLetterText(out) && !Kurdish.isMark(out)) learnCurrentWord(ic);
-        ic.commitText(out, 1);
+        ic.commitText(applyFancy(ic, out), 1);
 
         if (shift == 1 && cur != null && cur.latin) {
             shift = 0;
@@ -372,7 +397,6 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
 
     @Override
     public void onSpecial(int code) {
-        InputConnection ic = getCurrentInputConnection();
         switch (code) {
             case Layouts.SHIFT:
                 if (cur.latin) {
@@ -409,36 +433,66 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 setLayout(base);
                 break;
             case Layouts.LANG:
-                commitComposing();
-                if (langs.size() > 1 || !langs.contains(lang)) {
-                    int idx = langs.indexOf(lang);
-                    lang = langs.get((idx + 1) % langs.size());
-                    Prefs.put(this, Prefs.LAST_LANG, lang);
-                    if (!Layouts.isLatin(lang)) translit = false;
-                    shift = 0;
-                    buildBase();
-                    updateShiftAuto();
-                    refreshSuggestions();
-                } else {
-                    toast("لە ڕێکخستنەکان زمانی تر چالاک بکە");
-                }
+                nextLanguage();
                 break;
             case Layouts.EMOJI:
+            case KeyboardView.ENTER_LONG:
                 commitComposing();
-                showEmoji(Prefs.s(this, Prefs.RECENT_EMOJI, "").isEmpty() ? 1 : 0);
+                openEmoji();
                 break;
-            case KeyboardView.SPACE_LONG: {
-                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null) imm.showInputMethodPicker();
+            case KeyboardView.SPACE_LONG:
+                showLanguageMenu();
                 break;
-            }
-            case KeyboardView.LANG_LONG:
+            case KeyboardView.SYM_LONG:
                 openSettings();
+                break;
+            case KeyboardView.LANG_LONG:
+                showClipboard();
                 break;
             default:
                 break;
         }
-        if (ic == null) return;
+    }
+
+    private void nextLanguage() {
+        commitComposing();
+        if (langs.size() > 1 || !langs.contains(lang)) {
+            int idx = langs.indexOf(lang);
+            switchLanguage(langs.get((idx + 1) % langs.size()));
+        } else {
+            showLanguageMenu();
+        }
+    }
+
+    private void switchLanguage(String l) {
+        lang = l;
+        Prefs.put(this, Prefs.LAST_LANG, lang);
+        if (!Layouts.isLatin(lang)) translit = false;
+        shift = 0;
+        buildBase();
+        updateShiftAuto();
+        refreshSuggestions();
+    }
+
+    private void showLanguageMenu() {
+        final List<String> items = new ArrayList<>();
+        final List<String> codes = new ArrayList<>();
+        for (String l : langs) {
+            items.add((l.equals(lang) ? "✓ " : "") + Layouts.langShort(l));
+            codes.add(l);
+        }
+        items.add("+ زیادکردنی زمان");
+        items.add("⌨ کیبۆردی تر");
+        kv.showMenu(items, i -> {
+            if (i < codes.size()) {
+                switchLanguage(codes.get(i));
+            } else if (i == codes.size()) {
+                openSettings();
+            } else {
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showInputMethodPicker();
+            }
+        }, true);
     }
 
     private void commitComposing() {
@@ -462,9 +516,15 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             ic.commitText("", 1);
             return;
         }
-        CharSequence b = ic.getTextBeforeCursor(1, 0);
+        CharSequence b = ic.getTextBeforeCursor(2, 0);
         if (b == null || b.length() == 0) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+            return;
+        }
+        // remove a combining mark together with what it decorates when using fancy underline/strike
+        char last = b.charAt(b.length() - 1);
+        if ((last == '̲' || last == '̶') && b.length() == 2) {
+            ic.deleteSurroundingText(2, 0);
             return;
         }
         ic.deleteSurroundingTextInCodePoints(1, 0);
@@ -532,7 +592,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             }
         }
         if (!w.isEmpty()) learn(w, prevWord(before, w));
-        ic.commitText(" ", 1);
+        ic.commitText("wide".equals(fancy) ? "　" : " ", 1);
         autoSpaced = false;
         if (cur != base && cur != null && cur.id.startsWith("sym")) setLayout(base);
     }
@@ -589,7 +649,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     private void learn(String w, String prev) {
-        if (!incognito && pLearn && dict != null) dict.learn(w, prev);
+        if (!incognito && pLearn && dict != null && fancy == null) dict.learn(w, prev);
     }
 
     private void learnCurrentWord(InputConnection ic) {
@@ -603,7 +663,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         suggestions.clear();
         curWord = "";
         InputConnection ic = getCurrentInputConnection();
-        if (!numberMode && !incognito && pSuggest && ic != null && latinBuf.length() == 0 && panel == null) {
+        if (!numberMode && !incognito && pSuggest && fancy == null && ic != null && latinBuf.length() == 0 && panel == null) {
             CharSequence sel = ic.getSelectedText(0);
             if (sel == null || sel.length() == 0) {
                 String before = str(ic.getTextBeforeCursor(64, 0));
@@ -640,7 +700,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         autoSpaced = true;
     }
 
-    // ───────────────────────── top strip ─────────────────────────
+    // ───────────────────────── small UI helpers ─────────────────────────
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
@@ -651,124 +711,6 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         g.setColor(color);
         g.setCornerRadius(dp(r));
         return g;
-    }
-
-    private TextView stripItem(String label, float textSp, View.OnClickListener l) {
-        TextView t = new TextView(this);
-        t.setText(label);
-        t.setTextSize(textSp);
-        t.setTextColor(theme.stripText);
-        t.setTypeface(font);
-        t.setGravity(Gravity.CENTER);
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setOnClickListener(v -> {
-            onFeedback();
-            l.onClick(v);
-        });
-        return t;
-    }
-
-    private void renderStrip() {
-        if (strip == null) return;
-        strip.removeAllViews();
-        strip.setBackgroundColor(theme.stripBg);
-        if (!suggestions.isEmpty() && !forceTools && panel == null) {
-            TextView more = stripItem("⋯", 20, v -> {
-                forceTools = true;
-                renderStrip();
-            });
-            strip.addView(more, new LinearLayout.LayoutParams(dp(40), MATCH));
-            for (int i = 0; i < suggestions.size(); i++) {
-                final String s = suggestions.get(i);
-                TextView t = stripItem(s, 17, v -> pickSuggestion(s));
-                if (i == 0) t.setTextColor(theme.accent);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
-                strip.addView(t, lp);
-                if (i < suggestions.size() - 1) {
-                    View div = new View(this);
-                    div.setBackgroundColor(theme.subText);
-                    div.setAlpha(0.35f);
-                    strip.addView(div, new LinearLayout.LayoutParams(dp(1), dp(22)));
-                }
-            }
-            return;
-        }
-        addTool("📋", v -> showClipboard());
-        addTool("😊", v -> showEmoji(Prefs.s(this, Prefs.RECENT_EMOJI, "").isEmpty() ? 1 : 0));
-        addTool("✂️", v -> showEditPanel());
-        addTool("✨", v -> showToolsPanel());
-        TextView tr = addTool("Aa→ئا", v -> toggleTranslit());
-        tr.setTextSize(13);
-        if (translit) {
-            tr.setTextColor(theme.bg);
-            tr.setBackground(rounded(theme.accent, 14));
-        }
-        addTool(pOneHand == 0 ? "🤚" : "↔", v -> cycleOneHand());
-        addTool("⚙️", v -> openSettings());
-        if (panel != null) addTool("⌨", v -> closePanel());
-    }
-
-    private TextView addTool(String label, View.OnClickListener l) {
-        TextView t = stripItem(label, 19, l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1);
-        lp.setMargins(dp(2), 0, dp(2), 0);
-        strip.addView(t, lp);
-        return t;
-    }
-
-    private void toggleTranslit() {
-        commitComposing();
-        translit = !translit;
-        Prefs.put(this, Prefs.TRANSLIT, translit);
-        if (translit && !Layouts.isLatin(lang)) {
-            String l = null;
-            for (String x : langs) if (Layouts.isLatin(x)) { l = x; break; }
-            lang = l != null ? l : "ku";
-        }
-        closePanelSilently();
-        buildBase();
-        renderStrip();
-        toast(translit ? "بە پیتی لاتینی بنووسە، بە کوردی دەردەچێت" : "نووسینی لاتینی ← کوردی کوژایەوە");
-    }
-
-    private void cycleOneHand() {
-        pOneHand = (pOneHand + 1) % 3;
-        Prefs.put(this, Prefs.ONE_HAND, pOneHand);
-        applyOneHand();
-        renderStrip();
-    }
-
-    private void openSettings() {
-        Intent i = new Intent(this, SettingsActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(i);
-    }
-
-    private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
-    }
-
-    // ───────────────────────── panels ─────────────────────────
-
-    private void showPanel(View v) {
-        if (panel != null) area.removeView(panel);
-        panel = v;
-        v.setBackgroundColor(theme.bg);
-        area.addView(v, new FrameLayout.LayoutParams(MATCH, kv.desiredHeight()));
-        kv.setVisibility(View.INVISIBLE);
-        renderStrip();
-    }
-
-    private void closePanelSilently() {
-        if (panel != null && area != null) area.removeView(panel);
-        panel = null;
-        if (kv != null) kv.setVisibility(View.VISIBLE);
-    }
-
-    private void closePanel() {
-        closePanelSilently();
-        refreshSuggestions();
     }
 
     private LinearLayout vbox() {
@@ -790,14 +732,42 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         t.setTextSize(sp);
         t.setTextColor(color);
         t.setTypeface(font);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
-    private TextView button(String s, int bg, int fg, View.OnClickListener l) {
-        TextView t = label(s, 15, fg);
+    private IconView icon(String name, int color, View.OnClickListener l) {
+        IconView v = new IconView(this, name, color);
+        v.setOnClickListener(x -> {
+            onFeedback();
+            l.onClick(x);
+        });
+        return v;
+    }
+
+    /** A rounded tile like a key: white card with a soft bottom shadow. */
+    private GradientDrawable tileBg(int color) {
+        GradientDrawable g = rounded(color, 10);
+        g.setStroke(dp(1), theme.shadow & 0x55FFFFFF);
+        return g;
+    }
+
+    private View tile(String text, String iconName, int bg, int fg, float sp, View.OnClickListener l) {
+        LinearLayout t = vbox();
         t.setGravity(Gravity.CENTER);
-        t.setBackground(rounded(bg, 9));
-        t.setPadding(dp(6), dp(4), dp(6), dp(4));
+        t.setBackground(tileBg(bg));
+        t.setPadding(dp(4), dp(4), dp(4), dp(4));
+        if (iconName != null) {
+            IconView iv = new IconView(this, iconName, fg);
+            iv.setClickable(false);
+            iv.setScale(0.85f);
+            t.addView(iv, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        }
+        if (text != null && !text.isEmpty()) {
+            TextView tv = label(text, sp, fg);
+            tv.setGravity(Gravity.CENTER);
+            t.addView(tv);
+        }
         t.setOnClickListener(v -> {
             onFeedback();
             l.onClick(v);
@@ -805,14 +775,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         return t;
     }
 
-    private LinearLayout panelHeader(String title) {
-        LinearLayout head = hbox();
-        head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        head.setPadding(dp(10), dp(4), dp(10), dp(4));
-        TextView t = label(title, 16, theme.text);
-        t.setTypeface(font, Typeface.BOLD);
-        head.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1));
-        return head;
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
     private void commit(String s) {
@@ -822,88 +786,300 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         ic.commitText(s, 1);
     }
 
-    // clipboard
+    // ───────────────────────── top strip (toolbar / suggestions) ─────────────────────────
+
+    private void renderStrip() {
+        if (strip == null) return;
+        strip.removeAllViews();
+        strip.setBackgroundColor(theme.bg);
+        LinearLayout pill = hbox();
+        pill.setBackground(rounded(theme.pill, 16));
+        pill.setPadding(dp(4), 0, dp(4), 0);
+        strip.addView(pill, new LinearLayout.LayoutParams(MATCH, MATCH));
+
+        if (!suggestions.isEmpty() && !forceTools && panel == null) {
+            IconView more = icon("left", theme.stripText, v -> {
+                forceTools = true;
+                renderStrip();
+            });
+            pill.addView(more, new LinearLayout.LayoutParams(dp(40), MATCH));
+            for (int i = 0; i < suggestions.size(); i++) {
+                final String s = suggestions.get(i);
+                TextView t = label(s, 17, i == 0 ? theme.text : theme.stripText);
+                if (i == 0) t.setTypeface(font, Typeface.BOLD);
+                t.setGravity(Gravity.CENTER);
+                t.setSingleLine(true);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                t.setOnClickListener(v -> {
+                    onFeedback();
+                    pickSuggestion(s);
+                });
+                pill.addView(t, new LinearLayout.LayoutParams(0, MATCH, 1));
+                if (i < suggestions.size() - 1) {
+                    View div = new View(this);
+                    div.setBackgroundColor(theme.subText);
+                    div.setAlpha(0.3f);
+                    pill.addView(div, new LinearLayout.LayoutParams(dp(1), dp(20)));
+                }
+            }
+            return;
+        }
+
+        // logo → settings
+        IconView logo = icon("logo", theme.stripText, v -> openSettings());
+        logo.setScale(0.78f);
+        pill.addView(logo, new LinearLayout.LayoutParams(0, MATCH, 1));
+        addTool(pill, "cursor", v -> showEditPanel(), false);
+        addTool(pill, "palette", v -> showThemes(), false);
+        addTool(pill, "clip", v -> showClipboard(), false);
+        addTool(pill, "font", v -> showFonts(), fancy != null);
+        addTool(pill, "emoji", v -> openEmoji(), false);
+        addTool(pill, "translit", v -> toggleTranslit(), translit);
+        addTool(pill, "sparkle", v -> showToolsPanel(), false);
+    }
+
+    private void addTool(LinearLayout pill, String name, View.OnClickListener l, boolean active) {
+        IconView v = icon(name, active ? theme.accent : theme.stripText, l);
+        if (active) {
+            GradientDrawable g = rounded(theme.key, 12);
+            v.setBackground(g);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1);
+        lp.setMargins(dp(1), 0, dp(1), 0);
+        pill.addView(v, lp);
+    }
+
+    private void toggleTranslit() {
+        commitComposing();
+        translit = !translit;
+        Prefs.put(this, Prefs.TRANSLIT, translit);
+        if (translit && !Layouts.isLatin(lang)) {
+            String l = null;
+            for (String x : langs) if (Layouts.isLatin(x)) { l = x; break; }
+            lang = l != null ? l : "ku";
+        }
+        closePanelSilently();
+        buildBase();
+        renderStrip();
+        toast(translit ? "بە پیتی لاتینی بنووسە، بە کوردی دەردەچێت" : "نووسینی لاتینی ← کوردی کوژایەوە");
+    }
+
+    private void cycleOneHand() {
+        pOneHand = (pOneHand + 1) % 3;
+        Prefs.put(this, Prefs.ONE_HAND, pOneHand);
+        applyOneHand();
+    }
+
+    private void openSettings() {
+        Intent i = new Intent(this, SettingsActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
+    // ───────────────────────── panels ─────────────────────────
+
+    private void showPanel(View v) {
+        if (panel != null) area.removeView(panel);
+        panel = v;
+        v.setBackgroundColor(theme.bg);
+        area.addView(v, new FrameLayout.LayoutParams(MATCH, kv.desiredHeight()));
+        kv.setVisibility(View.INVISIBLE);
+        suggestions.clear();
+        renderStrip();
+    }
+
+    private void closePanelSilently() {
+        if (panel != null && area != null) area.removeView(panel);
+        panel = null;
+        if (kv != null) kv.setVisibility(View.VISIBLE);
+    }
+
+    private void closePanel() {
+        closePanelSilently();
+        refreshSuggestions();
+    }
+
+    /** Panel title bar: [→ back] title ........ [extra actions] (right-to-left). */
+    private LinearLayout panelHeader(LinearLayout box, String title) {
+        LinearLayout head = hbox();
+        head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        head.setPadding(dp(8), dp(2), dp(8), dp(2));
+        IconView back = icon("back", theme.text, v -> closePanel());
+        back.setBackground(rounded(theme.special, 20));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        head.addView(back, blp);
+        TextView t = label(title, 17, theme.text);
+        t.setPadding(dp(12), 0, dp(12), 0);
+        head.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1));
+        box.addView(head, new LinearLayout.LayoutParams(MATCH, dp(48)));
+        View line = new View(this);
+        line.setBackgroundColor(theme.shadow);
+        line.setAlpha(0.5f);
+        box.addView(line, new LinearLayout.LayoutParams(MATCH, dp(1)));
+        return head;
+    }
+
+    private TextView note(String s) {
+        TextView t = label(s, 14.5f, theme.subText);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(28), dp(16), dp(16));
+        t.setLineSpacing(dp(4), 1f);
+        return t;
+    }
+
+    // ── clipboard ──
     private void showClipboard() {
+        commitComposing();
         LinearLayout box = vbox();
-        LinearLayout head = panelHeader("📋 کلیپبۆرد");
-        head.addView(button("سڕینەوەی هەموو", theme.special, theme.specialText, v -> {
+        LinearLayout head = panelHeader(box, "لەبەرگرتنەوەکان");
+        IconView edit = icon("edit", clipEdit ? theme.accent : theme.text, v -> {
+            clipEdit = !clipEdit;
+            showClipboard();
+        });
+        head.addView(edit, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        IconView trash = icon("trash", theme.text, v -> {
             clips.clearUnpinned();
             showClipboard();
-        }), new LinearLayout.LayoutParams(WRAP, dp(34)));
-        box.addView(head);
+        });
+        head.addView(trash, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout list = vbox();
         list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        list.setPadding(dp(8), dp(8), dp(8), dp(8));
         sv.addView(list);
         box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
 
         if (!pClip) {
-            list.addView(note("مێژووی کلیپبۆرد لە ڕێکخستنەکان کوژاوەتەوە."));
+            list.addView(note("مێژووی لەبەرگرتنەوە لە ڕێکخستنەکان کوژاوەتەوە."));
         } else if (clips.items.isEmpty()) {
-            list.addView(note("هێشتا هیچ شتێک کۆپی نەکراوە.\nهەر شتێک کۆپی بکەیت لێرە دەمێنێتەوە.\n📍 بۆ جێگیرکردن · ✕ بۆ سڕینەوە"));
+            list.addView(note("هێشتا هیچ شتێک کۆپی نەکراوە.\nهەر شتێک کۆپی بکەیت لێرە دەمێنێتەوە."));
         }
+        LinearLayout row = null;
         for (int i = 0; i < clips.items.size(); i++) {
             final int idx = i;
             final ClipStore.Item it = clips.items.get(i);
-            LinearLayout row = hbox();
-            row.setBackground(rounded(theme.key, 10));
-            row.setPadding(dp(10), dp(6), dp(4), dp(6));
+            if (i % 2 == 0) {
+                row = hbox();
+                row.setGravity(Gravity.TOP);
+                list.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
+            FrameLayout card = new FrameLayout(this);
+            card.setBackground(tileBg(theme.key));
             TextView t = label(it.text, 15, theme.text);
-            t.setMaxLines(2);
+            t.setMaxLines(4);
             t.setEllipsize(TextUtils.TruncateAt.END);
-            t.setOnClickListener(v -> {
+            t.setPadding(dp(12), dp(12), dp(12), dp(12));
+            t.setMinHeight(dp(64));
+            card.addView(t, new FrameLayout.LayoutParams(MATCH, WRAP));
+            card.setOnClickListener(v -> {
                 onFeedback();
-                commit(it.text);
+                if (clipEdit) {
+                    clips.togglePin(idx);
+                    showClipboard();
+                } else {
+                    commit(it.text);
+                }
             });
-            row.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1));
-            TextView pin = label(it.pin ? "📌" : "📍", 17, theme.text);
-            pin.setPadding(dp(8), dp(4), dp(8), dp(4));
-            pin.setAlpha(it.pin ? 1f : 0.45f);
-            pin.setOnClickListener(v -> {
-                clips.togglePin(idx);
-                showClipboard();
-            });
-            row.addView(pin);
-            TextView del = label("✕", 17, theme.subText);
-            del.setPadding(dp(8), dp(4), dp(8), dp(4));
-            del.setOnClickListener(v -> {
-                clips.remove(idx);
-                showClipboard();
-            });
-            row.addView(del);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
-            lp.setMargins(dp(8), dp(3), dp(8), dp(3));
-            list.addView(row, lp);
+            if (it.pin || clipEdit) {
+                IconView pin = new IconView(this, "pin", it.pin ? theme.accent : theme.subText);
+                pin.setIcon("pin", it.pin ? theme.accent : theme.subText, it.pin);
+                pin.setClickable(false);
+                FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.START);
+                plp.setMargins(dp(4), dp(4), 0, 0);
+                card.addView(pin, plp);
+            }
+            if (clipEdit) {
+                IconView del = icon("close", theme.enterText, v -> {
+                    clips.remove(idx);
+                    showClipboard();
+                });
+                del.setBackground(rounded(0xFFED2024, 12));
+                FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+                dlp.setMargins(0, dp(4), dp(4), 0);
+                card.addView(del, dlp);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(card, lp);
+        }
+        if (row != null && clips.items.size() % 2 == 1) {
+            row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        }
+        if (clipEdit && !clips.items.isEmpty()) {
+            TextView hint = label("دەستلێدان: جێگیرکردن 📌   ·   ✕ سڕینەوە", 12, theme.subText);
+            hint.setGravity(Gravity.CENTER);
+            box.addView(hint, new LinearLayout.LayoutParams(MATCH, dp(22)));
         }
         showPanel(box);
     }
 
-    private TextView note(String s) {
-        TextView t = label(s, 15, theme.subText);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(24), dp(16), dp(16));
-        return t;
+    // ── emoji ──
+    private void loadEmoji() {
+        if (emojiGroups != null) return;
+        emojiGroups = new ArrayList<>();
+        for (int i = 0; i < 9; i++) emojiGroups.add(new ArrayList<>());
+        Paint p = new Paint();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("emoji.txt"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] f = line.split("\t");
+                if (f.length < 3) continue;
+                int g = Integer.parseInt(f[0]);
+                if (g < 0 || g >= 9) continue;
+                if (!p.hasGlyph(f[1])) continue;   // hide emoji this phone cannot draw
+                emojiGroups.get(g).add(f[1]);
+                if ("1".equals(f[2])) toneable.add(f[1]);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
-    // emoji
     private void addRecentEmoji(String e) {
         String r = Prefs.s(this, Prefs.RECENT_EMOJI, "");
         List<String> l = new ArrayList<>();
         l.add(e);
-        for (String x : r.split(" ")) if (!x.isEmpty() && !x.equals(e) && l.size() < 40) l.add(x);
+        for (String x : r.split(" ")) if (!x.isEmpty() && !x.equals(e) && l.size() < 48) l.add(x);
         Prefs.put(this, Prefs.RECENT_EMOJI, TextUtils.join(" ", l));
     }
 
+    private void openEmoji() {
+        showEmoji(Prefs.s(this, Prefs.RECENT_EMOJI, "").isEmpty() ? 1 : 0);
+    }
+
+    private static String withTone(String e, String tone) {
+        int first = e.codePointAt(0);
+        int n = Character.charCount(first);
+        String rest = e.substring(n);
+        if (rest.startsWith("️")) rest = rest.substring(1);
+        return e.substring(0, n) + tone + rest;
+    }
+
     private void showEmoji(int cat) {
+        commitComposing();
+        loadEmoji();
+        FrameLayout frame = new FrameLayout(this);
         LinearLayout box = vbox();
-        String data = cat == 0 ? Prefs.s(this, Prefs.RECENT_EMOJI, "") : Emoji.DATA[cat];
+        frame.addView(box, new FrameLayout.LayoutParams(MATCH, MATCH));
+
         final List<String> list = new ArrayList<>();
-        for (String e : data.split(" ")) if (!e.isEmpty()) list.add(e);
+        if (cat == 0) {
+            for (String e : Prefs.s(this, Prefs.RECENT_EMOJI, "").split(" ")) if (!e.isEmpty()) list.add(e);
+        } else {
+            list.addAll(emojiGroups.get(cat - 1));
+        }
+
+        final LinearLayout toneBar = hbox();
+        toneBar.setVisibility(View.GONE);
+        toneBar.setBackground(tileBg(theme.popupBg));
+        toneBar.setElevation(dp(6));
+        toneBar.setPadding(dp(6), dp(4), dp(6), dp(4));
 
         GridView g = new GridView(this);
         g.setNumColumns(8);
         g.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        g.setVerticalScrollBarEnabled(false);
+        g.setPadding(dp(4), dp(4), dp(4), 0);
         g.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return list.size(); }
             @Override public Object getItem(int p) { return list.get(p); }
@@ -911,38 +1087,173 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             @Override public View getView(int p, View convert, ViewGroup parent) {
                 TextView tv = convert instanceof TextView ? (TextView) convert : new TextView(ProfessorIME.this);
                 tv.setText(list.get(p));
-                tv.setTextSize(26);
+                tv.setTextSize(27);
                 tv.setGravity(Gravity.CENTER);
-                tv.setPadding(0, dp(5), 0, dp(5));
+                tv.setPadding(0, dp(6), 0, dp(6));
                 return tv;
             }
         });
         g.setOnItemClickListener((parent, view, pos, id) -> {
             String e = list.get(pos);
             onFeedback();
+            toneBar.setVisibility(View.GONE);
             commit(e);
             addRecentEmoji(e);
+        });
+        g.setOnItemLongClickListener((parent, view, pos, id) -> {
+            final String e = list.get(pos);
+            if (!toneable.contains(e)) return false;
+            onFeedback();
+            toneBar.removeAllViews();
+            List<String> variants = new ArrayList<>();
+            variants.add(e);
+            for (String t : TONES) variants.add(withTone(e, t));
+            for (final String v : variants) {
+                TextView tv = label(v, 28, theme.text);
+                tv.setPadding(dp(6), dp(2), dp(6), dp(2));
+                tv.setOnClickListener(x -> {
+                    onFeedback();
+                    commit(v);
+                    addRecentEmoji(v);
+                    toneBar.setVisibility(View.GONE);
+                });
+                toneBar.addView(tv);
+            }
+            toneBar.setVisibility(View.VISIBLE);
+            return true;
         });
         if (list.isEmpty()) box.addView(note("هێشتا ئیمۆجیت بەکارنەهێناوە"));
         box.addView(g, new LinearLayout.LayoutParams(MATCH, 0, 1));
 
         LinearLayout tabs = hbox();
-        tabs.setBackgroundColor(theme.stripBg);
-        TextView abc = stripItem(base != null ? base.abcLabel : "ABC", 14, v -> closePanel());
+        tabs.setBackground(rounded(theme.pill, 16));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(MATCH, dp(44));
+        tlp.setMargins(dp(6), dp(2), dp(6), dp(6));
+        TextView abc = label(base != null ? base.abcLabel : "ABC", 14, theme.stripText);
+        abc.setGravity(Gravity.CENTER);
+        abc.setOnClickListener(v -> closePanel());
         tabs.addView(abc, new LinearLayout.LayoutParams(0, MATCH, 1.4f));
-        for (int i = 0; i < Emoji.ICONS.length; i++) {
+        for (int i = 0; i < EMOJI_TABS.length; i++) {
             final int c = i;
-            TextView t = stripItem(Emoji.ICONS[i], 18, v -> showEmoji(c));
-            if (i == cat) t.setBackground(rounded(theme.keyPressed, 8));
-            tabs.addView(t, new LinearLayout.LayoutParams(0, MATCH, 1));
+            TextView t = label(EMOJI_TABS[i], 18, theme.text);
+            t.setGravity(Gravity.CENTER);
+            t.setAlpha(i == cat ? 1f : 0.55f);
+            if (i == cat) t.setBackground(rounded(theme.key, 12));
+            t.setOnClickListener(v -> showEmoji(c));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
+            tabs.addView(t, lp);
         }
-        TextView del = stripItem("⌫", 18, v -> handleDelete());
-        tabs.addView(del, new LinearLayout.LayoutParams(0, MATCH, 1.2f));
-        box.addView(tabs, new LinearLayout.LayoutParams(MATCH, dp(42)));
+        IconView del = icon("del", theme.stripText, v -> handleDelete());
+        tabs.addView(del, new LinearLayout.LayoutParams(0, MATCH, 1.3f));
+        box.addView(tabs, tlp);
+
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        blp.setMargins(0, dp(8), 0, 0);
+        frame.addView(toneBar, blp);
+        showPanel(frame);
+    }
+
+    // ── themes ──
+    private void showThemes() {
+        LinearLayout box = vbox();
+        panelHeader(box, "ڕووکارەکان");
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = vbox();
+        list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        list.setPadding(dp(8), dp(6), dp(8), dp(8));
+        sv.addView(list);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        String current = Prefs.s(this, Prefs.THEME, "light");
+        LinearLayout row = null;
+        for (int i = 0; i < Theme.IDS.length; i++) {
+            final String id = Theme.IDS[i];
+            Theme th = Theme.get(id);
+            if (i % 3 == 0) {
+                row = hbox();
+                list.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
+            LinearLayout card = vbox();
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            GradientDrawable bg = rounded(th.bg, 12);
+            bg.setStroke(dp(id.equals(current) ? 3 : 1), id.equals(current) ? theme.accent : theme.shadow);
+            card.setBackground(bg);
+            card.setPadding(dp(8), dp(10), dp(8), dp(8));
+            for (int r = 0; r < 3; r++) {
+                LinearLayout keys = hbox();
+                for (int k = 0; k < 4; k++) {
+                    View key = new View(this);
+                    boolean sp = r == 2 && (k == 0 || k == 3);
+                    key.setBackground(rounded(r == 2 && k == 3 ? th.enterBg : (sp ? th.special : th.key), 3));
+                    LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, dp(12), 1);
+                    klp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                    keys.addView(key, klp);
+                }
+                card.addView(keys, new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
+            TextView name = label(Theme.NAMES[i], 13, th.text);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(0, dp(6), 0, 0);
+            card.addView(name);
+            card.setOnClickListener(v -> {
+                onFeedback();
+                Prefs.put(this, Prefs.THEME, id);
+                theme = Theme.get(id);
+                applyLook();
+                showThemes();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(card, lp);
+        }
         showPanel(box);
     }
 
-    // edit / cursor panel
+    // ── fancy fonts ──
+    private void showFonts() {
+        LinearLayout box = vbox();
+        LinearLayout head = panelHeader(box, "فۆنتی جوان");
+        if (fancy != null) {
+            TextView off = label("کوژاندنەوە", 14, theme.accent);
+            off.setPadding(dp(10), dp(6), dp(10), dp(6));
+            off.setOnClickListener(v -> {
+                fancy = null;
+                setLayout(cur);
+                closePanel();
+            });
+            head.addView(off);
+        }
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = vbox();
+        list.setPadding(dp(8), dp(6), dp(8), dp(8));
+        sv.addView(list);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        LinearLayout row = null;
+        for (int i = 0; i < FancyText.IDS.length; i++) {
+            final String id = FancyText.IDS[i];
+            if (i % 3 == 0) {
+                row = hbox();
+                list.addView(row, new LinearLayout.LayoutParams(MATCH, dp(56)));
+            }
+            boolean on = id.equals(fancy);
+            View t = tile(FancyText.SAMPLES[i], null, on ? theme.accent : theme.key, on ? 0xFFFFFFFF : theme.text, 17, v -> {
+                fancy = id.equals(fancy) ? null : id;
+                if ("kashida".equals(fancy) && base != null && base.latin && langs.contains("so")) switchLanguage("so");
+                setLayout(cur);
+                closePanel();
+                toast(fancy == null ? "فۆنتی جوان کوژایەوە" : "ئێستا هەرچی بنووسیت بەم شێوەیە دەبێت");
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(t, lp);
+        }
+        TextView hint = label("لە هەموو ئەپەکاندا کار دەکات (ئینستاگرام، واتسئەپ، تیکتۆک...)", 12, theme.subText);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(8), 0, 0);
+        list.addView(hint);
+        showPanel(box);
+    }
+
+    // ── edit / cursor panel ──
     private void sendKey(int code, int meta) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
@@ -953,60 +1264,80 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     private int selMeta() {
-        return selMode ? (KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON) : 0;
+        return selMode ? SHIFTM : 0;
     }
-
-    private static final int CTRL = KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
 
     private void menuAction(int id) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.performContextMenuAction(id);
     }
 
+    private View editKey(String text, String iconName, boolean light, Runnable r) {
+        boolean hl = "select".equals(text) && selMode;
+        String shown = "select".equals(text) ? "دیاریکردن" : text;
+        int bg = hl ? theme.accent : (light ? theme.key : theme.special);
+        int fg = hl ? 0xFFFFFFFF : theme.text;
+        return tile(shown, iconName, bg, fg, 14, v -> r.run());
+    }
+
+    private void addCell(LinearLayout parent, View v, float weight) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, 0, weight);
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        parent.addView(v, lp);
+    }
+
     private void showEditPanel() {
+        commitComposing();
         LinearLayout box = vbox();
-        box.setPadding(dp(6), dp(4), dp(6), dp(4));
-        String[][] labels = {
-                {"⇤ سەرەتا", "▲", "کۆتایی ⇥", "هەمووی"},
-                {"◀", selMode ? "● هەڵبژاردن" : "○ هەڵبژاردن", "▶", "کۆپی"},
-                {"↶ گەڕانەوە", "▼", "↷ دووبارە", "بڕین"},
-                {"لکاندن", "⌫", "↵", "⌨ کیبۆرد"}
-        };
-        Runnable[][] acts = {
-                {() -> sendKey(KeyEvent.KEYCODE_MOVE_HOME, CTRL | selMeta()),
-                        () -> sendKey(KeyEvent.KEYCODE_DPAD_UP, selMeta()),
-                        () -> sendKey(KeyEvent.KEYCODE_MOVE_END, CTRL | selMeta()),
-                        () -> menuAction(android.R.id.selectAll)},
-                {() -> sendKey(KeyEvent.KEYCODE_DPAD_LEFT, selMeta()),
-                        () -> { selMode = !selMode; showEditPanel(); },
-                        () -> sendKey(KeyEvent.KEYCODE_DPAD_RIGHT, selMeta()),
-                        () -> menuAction(android.R.id.copy)},
-                {() -> sendKey(KeyEvent.KEYCODE_Z, CTRL),
-                        () -> sendKey(KeyEvent.KEYCODE_DPAD_DOWN, selMeta()),
-                        () -> sendKey(KeyEvent.KEYCODE_Z, CTRL | KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON),
-                        () -> menuAction(android.R.id.cut)},
-                {() -> menuAction(android.R.id.paste),
-                        this::handleDelete,
-                        this::handleEnter,
-                        this::closePanel}
-        };
-        for (int r = 0; r < labels.length; r++) {
-            LinearLayout row = hbox();
-            for (int c = 0; c < labels[r].length; c++) {
-                final Runnable a = acts[r][c];
-                boolean hl = r == 1 && c == 1 && selMode;
-                TextView b = button(labels[r][c], hl ? theme.accent : theme.key, hl ? theme.bg : theme.text, v -> a.run());
-                b.setTextSize(labels[r][c].length() <= 2 ? 20 : 14);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
-                lp.setMargins(dp(3), dp(3), dp(3), dp(3));
-                row.addView(b, lp);
-            }
-            box.addView(row, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        }
+        panelHeader(box, "دەستکاری دەق");
+        LinearLayout body = hbox();
+        body.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        body.setPadding(dp(6), dp(4), dp(6), dp(6));
+        box.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1));
+
+        // left column: actions (white tiles)
+        LinearLayout c0 = vbox();
+        addCell(c0, editKey("هەمووی", null, true, () -> menuAction(android.R.id.selectAll)), 1);
+        addCell(c0, editKey("کۆپی", null, true, () -> menuAction(android.R.id.copy)), 1);
+        addCell(c0, editKey("بڕین", null, true, () -> menuAction(android.R.id.cut)), 1);
+        addCell(c0, editKey("لکاندن", null, true, () -> menuAction(android.R.id.paste)), 1);
+        addCell(c0, editKey("", "del", true, this::handleDelete), 1);
+        body.addView(c0, new LinearLayout.LayoutParams(0, MATCH, 1.1f));
+
+        // arrows block
+        LinearLayout c1 = vbox();
+        addCell(c1, editKey("", "left", false, () -> sendKey(KeyEvent.KEYCODE_DPAD_LEFT, selMeta())), 3);
+        addCell(c1, editKey("", "start", false, () -> sendKey(KeyEvent.KEYCODE_MOVE_HOME, CTRL | selMeta())), 1);
+        body.addView(c1, new LinearLayout.LayoutParams(0, MATCH, 1));
+
+        LinearLayout c2 = vbox();
+        addCell(c2, editKey("", "up", false, () -> sendKey(KeyEvent.KEYCODE_DPAD_UP, selMeta())), 1);
+        addCell(c2, editKey("select", null, false, () -> {
+            selMode = !selMode;
+            showEditPanel();
+        }), 1);
+        addCell(c2, editKey("", "down", false, () -> sendKey(KeyEvent.KEYCODE_DPAD_DOWN, selMeta())), 1);
+        LinearLayout ur = hbox();
+        View undo = editKey("", "undo", false, () -> sendKey(KeyEvent.KEYCODE_Z, CTRL));
+        View redo = editKey("", "redo", false, () -> sendKey(KeyEvent.KEYCODE_Z, CTRL | SHIFTM));
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(0, MATCH, 1);
+        ulp.setMargins(0, 0, dp(4), 0);
+        ur.addView(undo, ulp);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, MATCH, 1);
+        rlp.setMargins(dp(4), 0, 0, 0);
+        ur.addView(redo, rlp);
+        addCell(c2, ur, 1);
+        body.addView(c2, new LinearLayout.LayoutParams(0, MATCH, 1));
+
+        LinearLayout c3 = vbox();
+        addCell(c3, editKey("", "right", false, () -> sendKey(KeyEvent.KEYCODE_DPAD_RIGHT, selMeta())), 3);
+        addCell(c3, editKey("", "end", false, () -> sendKey(KeyEvent.KEYCODE_MOVE_END, CTRL | selMeta())), 1);
+        body.addView(c3, new LinearLayout.LayoutParams(0, MATCH, 1));
+
         showPanel(box);
     }
 
-    // text tools panel
+    // ── text tools ──
     private String fieldText() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return "";
@@ -1053,19 +1384,26 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     private void showToolsPanel() {
+        commitComposing();
         LinearLayout box = vbox();
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        box.setPadding(dp(6), dp(2), dp(6), dp(4));
-        TextView st = label(Kurdish.stats(fieldText()), 13, theme.subText);
+        panelHeader(box, "ئامرازەکان");
+        LinearLayout body = vbox();
+        body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        body.setPadding(dp(6), dp(2), dp(6), dp(6));
+        box.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1));
+
+        TextView st = label(Kurdish.stats(fieldText()), 12.5f, theme.subText);
         st.setGravity(Gravity.CENTER);
-        st.setPadding(0, dp(4), 0, dp(4));
-        box.addView(st);
+        st.setPadding(0, dp(4), 0, dp(2));
+        body.addView(st);
 
         String[] names = {
-                "لاتین ← کوردی", "کوردی ← لاتین", "چاککردنی پیتی عەرەبی",
+                "لاتین ← کوردی", "کوردی ← لاتین", "چاککردنی ك ي ة",
                 "١٢٣ ⇄ 123", "بەرواری کوردی", "بەرواری زایینی",
-                "کاتژمێر", "Aa گەورە/بچووک", "لابردنی بۆشایی زیادە"
+                "کاتژمێر", "Aa گەورە / بچووک", "بۆشایی زیادە",
+                "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو"
         };
+        String[] icons = {"translit", "translit", "done", null, null, null, null, "font", "space", "hand", "clip", "trash"};
         Runnable[] acts = {
                 () -> transform(Kurdish::latinToSorani),
                 () -> transform(Kurdish::soraniToLatin),
@@ -1075,27 +1413,39 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 () -> commit(Kurdish.gregorianKurdish(Calendar.getInstance(), pKuDigits || kurdishScript())),
                 () -> commit(Kurdish.timeNow(Calendar.getInstance(), pKuDigits)),
                 () -> transform(Kurdish::cycleCase),
-                () -> transform(Kurdish::collapseSpaces)
+                () -> transform(Kurdish::collapseSpaces),
+                this::cycleOneHand,
+                () -> {
+                    menuAction(android.R.id.selectAll);
+                    menuAction(android.R.id.copy);
+                    toast("کۆپی کرا");
+                },
+                () -> {
+                    menuAction(android.R.id.selectAll);
+                    commit("");
+                }
         };
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
             if (i % 3 == 0) {
                 row = hbox();
-                box.addView(row, new LinearLayout.LayoutParams(MATCH, 0, 1));
+                body.addView(row, new LinearLayout.LayoutParams(MATCH, 0, 1));
             }
             final Runnable a = acts[i];
-            TextView b = button(names[i], theme.key, theme.text, v -> {
+            View b = tile(names[i], null, theme.key, theme.text, 13, v -> {
                 a.run();
                 showToolsPanel();
             });
-            b.setTextSize(13.5f);
+            if (icons[i] != null) {
+                LinearLayout tl = (LinearLayout) b;
+                IconView iv = new IconView(this, icons[i], theme.accent);
+                iv.setClickable(false);
+                tl.addView(iv, 0, new LinearLayout.LayoutParams(dp(22), dp(20)));
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
-            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
             row.addView(b, lp);
         }
-        TextView hint = label("ئەگەر شتێک هەڵبژێریت تەنها ئەو دەگۆڕێت، ئەگەرنا هەموو دەقەکە", 11.5f, theme.subText);
-        hint.setGravity(Gravity.CENTER);
-        box.addView(hint);
         showPanel(box);
     }
 }
