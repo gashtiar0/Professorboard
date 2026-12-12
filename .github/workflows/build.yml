@@ -26,7 +26,12 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+          for i in 1 2 3; do
+            if gradle assembleDebug --no-daemon 2>&1 | tee build.log; then exit 0; fi
+            if grep -q "error:" build.log; then exit 1; fi
+            echo "retrying in 30s (network)"; sleep 30
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: Professorboard-apk
