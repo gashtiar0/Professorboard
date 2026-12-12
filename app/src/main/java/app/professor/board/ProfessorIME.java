@@ -76,6 +76,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private String fancy = null;     // style for Latin letters
     private String fancyAr = null;   // style for Kurdish/Arabic letters
     private boolean editingLayout;
+    private boolean resizing;
+    private float dragY;
     private Layouts.Key swapFirst;
     private final StringBuilder latinBuf = new StringBuilder();
     private final List<String> suggestions = new ArrayList<>();
@@ -258,6 +260,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         if (kv == null) return;
         closePanelSilently();
         editingLayout = false;
+        resizing = false;
         swapFirst = null;
         kv.setEditMode(false, null);
         latinBuf.setLength(0);
@@ -320,7 +323,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             for (String x : langs) if (Layouts.isLatin(x)) { l = x; break; }
         }
         base = Layouts.forLang(l, pNumRow, pKuDigits);
-        Layouts.applySwaps(base, Prefs.s(this, Prefs.SWAPS + l, ""));
+        if (Prefs.b(this, Prefs.USE_SWAPS, true)) Layouts.applySwaps(base, Prefs.s(this, Prefs.SWAPS + l, ""));
+        boolean hasSwaps = !Prefs.s(this, Prefs.SWAPS + l, "").isEmpty();
+        if (hasSwaps) base.spaceName = base.spaceName + (Prefs.b(this, Prefs.USE_SWAPS, true) ? " · ڕیزبەندی من" : " · بنەڕەت");
         if (translit && base.latin && !latinField) base.spaceName = "Latin ← کوردی";
         if (numberMode) setLayout(Layouts.numpad(base));
         else setLayout(base);
@@ -497,7 +502,79 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     // ── rearranging letters ──
+    // ── resize the keyboard on screen ──
+    private void startResize() {
+        closePanelSilently();
+        resizing = true;
+        renderStrip();
+    }
+
+    private void setScale(int v) {
+        pKeyScale = Math.max(70, Math.min(140, v));
+        Prefs.put(this, Prefs.KEY_SCALE, pKeyScale);
+        kv.setKeyHeightDp(keyHeightDp());
+        renderStrip();
+    }
+
+    private void addResizeBar(LinearLayout pill) {
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(44), dp(36));
+        bl.setMargins(dp(3), 0, dp(3), 0);
+        TextView minus = label("−", 22, theme.text);
+        minus.setGravity(Gravity.CENTER);
+        minus.setBackground(rounded(theme.key, 12));
+        minus.setOnClickListener(v -> setScale(pKeyScale - 5));
+        pill.addView(minus, bl);
+        TextView handle = label("⇕  ڕایبکێشە  " + Kurdish.toKuDigits(pKeyScale + "٪"), 13.5f, theme.text);
+        handle.setGravity(Gravity.CENTER);
+        handle.setBackground(rounded(theme.special, 12));
+        handle.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                dragY = e.getRawY();
+            } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                float dy = e.getRawY() - dragY;
+                int step = (int) (dy / dp(4));
+                if (step != 0) {
+                    dragY = e.getRawY();
+                    pKeyScale = Math.max(70, Math.min(140, pKeyScale - step));
+                    Prefs.put(this, Prefs.KEY_SCALE, pKeyScale);
+                    kv.setKeyHeightDp(keyHeightDp());
+                    ((TextView) v).setText("⇕  ڕایبکێشە  " + Kurdish.toKuDigits(pKeyScale + "٪"));
+                }
+            }
+            return true;
+        });
+        pill.addView(handle, new LinearLayout.LayoutParams(0, dp(36), 1));
+        TextView plus = label("+", 22, theme.text);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(rounded(theme.key, 12));
+        plus.setOnClickListener(v -> setScale(pKeyScale + 5));
+        pill.addView(plus, bl);
+        TextView reset = label("١٠٠٪", 13, theme.text);
+        reset.setGravity(Gravity.CENTER);
+        reset.setBackground(rounded(theme.key, 12));
+        reset.setOnClickListener(v -> setScale(100));
+        pill.addView(reset, bl);
+        TextView done = label("✓", 18, 0xFFFFFFFF);
+        done.setGravity(Gravity.CENTER);
+        done.setBackground(rounded(theme.accent, 12));
+        done.setOnClickListener(v -> {
+            resizing = false;
+            refreshSuggestions();
+        });
+        pill.addView(done, bl);
+    }
+
+    private void toggleMyLayout() {
+        boolean on = !Prefs.b(this, Prefs.USE_SWAPS, true);
+        Prefs.put(this, Prefs.USE_SWAPS, on);
+        buildBase();
+        renderStrip();
+        toast(on ? "ڕیزبەندیی خۆت" : "ڕیزبەندیی بنەڕەت (دیفۆڵت)");
+    }
+
     private void startLayoutEdit() {
+        Prefs.put(this, Prefs.USE_SWAPS, true);
+        buildBase();
         closePanelSilently();
         numberMode = false;
         setLayout(base);
@@ -875,6 +952,10 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         pill.setPadding(dp(4), 0, dp(4), 0);
         strip.addView(pill, new LinearLayout.LayoutParams(MATCH, MATCH));
 
+        if (resizing) {
+            addResizeBar(pill);
+            return;
+        }
         if (editingLayout) {
             TextView msg = label("دوو پیت هەڵبژێرە، شوێنیان دەگۆڕدرێت", 13.5f, theme.stripText);
             msg.setGravity(Gravity.CENTER);
@@ -991,6 +1072,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             swapFirst = null;
             kv.setEditMode(false, null);
         }
+        resizing = false;
         if (panel != null) area.removeView(panel);
         panel = v;
         area.addView(v, new FrameLayout.LayoutParams(MATCH, kv.desiredHeight()));
@@ -1798,10 +1880,10 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 "کاتژمێر", "Aa گەورە / بچووک", "بۆشایی زیادە",
                 "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو",
                 "ژمێرەر =", "ستایلی من ⇄ ئاسایی", "Aa→ئا", "ڕستە ئامادەکان", "ڕێکخستنەکان", "تەلەگرام",
-                "ڕێکخستنی شوێنی پیتەکان", "زیادکردن بۆ ڕستە ئامادەکان"
+                "ڕێکخستنی شوێنی پیتەکان", "زیادکردن بۆ ڕستە ئامادەکان", "ڕیزبەندی من ⇄ بنەڕەت", "گەورە / بچووککردنی کیبۆرد"
         };
         String[] icons = {"translit", "translit", "done", "calc", "sparkle", "sparkle", "gear", "font", "space", "hand", "clip", "trash",
-                "calc", "palette", "translit", "chat", "gear", "send", "keyboard", "chat"};
+                "calc", "palette", "translit", "chat", "gear", "send", "keyboard", "chat", "keyboard", "hand"};
         Runnable[] acts = {
                 () -> transform(Kurdish::latinToSorani),
                 () -> transform(Kurdish::soraniToLatin),
@@ -1840,7 +1922,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     }
                 },
                 this::startLayoutEdit,
-                this::addCurrentToPhrases
+                this::addCurrentToPhrases,
+                this::toggleMyLayout,
+                this::startResize
         };
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
@@ -1849,7 +1933,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 body.addView(row, new LinearLayout.LayoutParams(MATCH, dp(82)));
             }
             final Runnable a = acts[i];
-            final boolean leaves = i >= 14 && i != 19;
+            final boolean leaves = i >= 14 && i != 19 && i != 20;
             View b = tile(names[i], null, theme.key, theme.text, 13.5f, v -> {
                 a.run();
                 if (!leaves && panel != null) showToolsPanel();

@@ -41,6 +41,7 @@ public final class Prefs {
     public static final String STYLE_NORMAL = "style_normal";
     public static final String MY_PHRASES = "my_phrases";
     public static final String SWAPS = "swaps_";
+    public static final String USE_SWAPS = "use_swaps";
 
     public static final String DEFAULT_SHORTCUTS =
             "سچ\tسڵاو، چۆنی؟\n" +
