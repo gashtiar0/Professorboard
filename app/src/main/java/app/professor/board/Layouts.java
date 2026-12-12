@@ -56,6 +56,22 @@ public final class Layouts {
             "{sym}§1.3 {lang} ،¦,؛:«»\"- {space}§4.4 .¦؟!…:- {enter}§1.3"
     };
 
+    // Sorani in alphabetical order
+    private static final String[] SO_ALPHA = {
+            "ئ¦ءأ ا¦آ ب پ ت¦ط ج چ ح خ د¦ذ ر¦ڕ ڕ",
+            "ز¦ضظ ژ س¦صث ش ع غ ف ڤ ق ک¦ك گ ل¦ڵ",
+            "{shift}§1.2 ڵ م ن و¦ؤ ۆ ه¦ھ ە¦ة ی¦يى ێ {del}§1.2",
+            "{sym}§1.5 ،¦,؛:«»\"- {lang} {space}§4.2 .¦؟!…:- {enter}§1.5"
+    };
+
+    // Sorani on Persian/Arabic key positions
+    private static final String[] SO_PERSIAN = {
+            "ق ف¦ڤ غ ع ه¦ھ خ ح ج چ ێ ۆ¦ؤ",
+            "ش س¦صث ی¦يى ب ل¦ڵ ا¦آأ ت¦ط ن م ک¦ك گ",
+            "{shift}§1.2 ڤ ز¦ضظذ ڕ ر ژ د پ و ە¦ة ڵ ئ¦ء {del}§1.2",
+            "{sym}§1.5 ،¦,؛:«»\"- {lang} {space}§4.2 .¦؟!…:- {enter}§1.5"
+    };
+
     // Arabic diacritics and extra letters (Sorani / Arabic shift layer)
     private static final String[] MARKS = {
             "ً ٌ ٍ َ ُ ِ ّ ْ ٰ « »",
@@ -215,6 +231,11 @@ public final class Layouts {
     }
 
     public static KbLayout forLang(String lang, boolean numRow, boolean kuDigits, boolean classic) {
+        return forLang(lang, numRow, kuDigits, classic ? "classic" : "pro");
+    }
+
+    public static KbLayout forLang(String lang, boolean numRow, boolean kuDigits, String soLayout) {
+        boolean classic = "classic".equals(soLayout);
         KbLayout L = new KbLayout(lang);
         L.lang = lang;
         String[] rows;
@@ -245,6 +266,10 @@ public final class Layouts {
             rows = SO_CLASSIC;
             numRow = false;
             L.symLabel = "!#١";
+        } else if ("alpha".equals(soLayout) && "so".equals(lang)) {
+            rows = SO_ALPHA;
+        } else if ("persian".equals(soLayout) && "so".equals(lang)) {
+            rows = SO_PERSIAN;
         }
         L.bottom = rows[rows.length - 1];
         boolean kd = kuDigits && !L.latin;

@@ -360,7 +360,28 @@ public class SettingsActivity extends Activity {
             boxes.add(cb);
             c3.addView(cb);
         }
-        toggle(c3, "ڕیزبەندیی کلاسیکی سۆرانی", "ڕیزی ژمارە لە سەرەوە و ٣ ڕیزی پیت، پیتەکانی تر بە دەستلێدانی درێژ", Prefs.SO_CLASSIC, false);
+        c3.addView(text("ڕیزبەندیی سۆرانی", 15, 0xFF1F2A22, true));
+        RadioGroup lg = new RadioGroup(this);
+        String[] lids = {"pro", "classic", "alpha", "persian"};
+        String[] lnames = {"پرۆفیسۆر (٤ ڕیز + Shift)", "کلاسیک (ڕیزی ژمارە + ٣ ڕیز)", "ئەلفوبێیی", "شوێنی پیتی فارسی"};
+        String curL = Prefs.soLayout(this);
+        for (int i = 0; i < lids.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(lnames[i]);
+            rb.setTypeface(font);
+            rb.setTextSize(14.5f);
+            rb.setId(2000 + i);
+            lg.addView(rb);
+            if (lids[i].equals(curL)) rb.setChecked(true);
+        }
+        lg.setOnCheckedChangeListener((g2, id) -> {
+            int k = id - 2000;
+            if (k >= 0 && k < lids.length) {
+                Prefs.put(this, Prefs.SO_LAYOUT, lids[k]);
+                Prefs.put(this, Prefs.LAYOUT_CHOSEN, true);
+            }
+        });
+        c3.addView(lg);
         toggle(c3, "گۆڕینی خۆکار بۆ لاتینی", "لە خانەی ئیمەیڵ، لینک و وشەی نهێنی", Prefs.SMART_LANG, true);
 
         // typing
