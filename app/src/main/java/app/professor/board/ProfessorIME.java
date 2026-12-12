@@ -293,6 +293,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         kv.setEnterIcon(enterIcon(ei));
         updateShiftAuto();
         refreshSuggestions();
+        if (!Prefs.b(this, Prefs.LAYOUT_CHOSEN, false) && !numberMode && !incognito) showLayoutChooser(true);
     }
 
     @Override
@@ -1530,6 +1531,78 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         box.addView(tabs);
     }
 
+    /** Two big preview cards: Professor arrangement and Classic arrangement. */
+    private LinearLayout layoutCards(boolean firstRun) {
+        LinearLayout row = hbox();
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        boolean classicNow = Prefs.b(this, Prefs.SO_CLASSIC, false);
+        String[] names = {"ستایلی پرۆفیسۆر", "ستایلی کلاسیک"};
+        String[] subs = {"٤ ڕیز، هەموو پیتەکان دیارن", "ڕیزی ژمارە + ٣ ڕیز"};
+        for (int i = 0; i < 2; i++) {
+            final boolean classic = i == 1;
+            boolean on = !firstRun && classic == classicNow;
+            LinearLayout card = vbox();
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            GradientDrawable cb = rounded(theme.special, 14);
+            cb.setStroke(dp(on ? 3 : 1), on ? theme.accent : theme.shadow);
+            card.setBackground(cb);
+            card.setPadding(dp(6), dp(6), dp(6), dp(6));
+            KeyboardView mini = new KeyboardView(this);
+            mini.setInteractive(false);
+            mini.setTheme(theme);
+            mini.setFont(font);
+            mini.setHints(false);
+            mini.setShape(styleNormal ? "round" : pShape);
+            mini.setKeyHeightDp(firstRun ? 24 : 17);
+            mini.setLayout(Layouts.forLang("so", false, pKuDigits, classic));
+            mini.setSpaceLabel("");
+            card.addView(mini, new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView nm = label((on ? "✓ " : "") + names[i], 14, on ? theme.accent : theme.text);
+            nm.setTypeface(font, Typeface.BOLD);
+            nm.setPadding(0, dp(6), 0, 0);
+            card.addView(nm);
+            TextView sb = label(subs[i], 11.5f, theme.subText);
+            card.addView(sb);
+            card.setOnClickListener(v -> {
+                onFeedback();
+                Prefs.put(this, Prefs.SO_CLASSIC, classic);
+                Prefs.put(this, Prefs.LAYOUT_CHOSEN, true);
+                if (!"so".equals(lang) && langs.contains("so")) lang = "so";
+                buildBase();
+                if (firstRun) {
+                    closePanel();
+                    toast("دەتوانیت دواتر لە 🎨 بیگۆڕیت");
+                } else {
+                    showThemes();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(card, lp);
+        }
+        return row;
+    }
+
+    private void showLayoutChooser(boolean firstRun) {
+        LinearLayout box = vbox();
+        TextView t = label("بەخێربێیت بۆ پڕۆفیسۆربۆرد ☀️", 17, theme.text);
+        t.setTypeface(font, Typeface.BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(10), 0, dp(2));
+        box.addView(t);
+        TextView s = label("کام ستایلی ڕیزبەندیت دەوێت؟", 13.5f, theme.subText);
+        s.setGravity(Gravity.CENTER);
+        s.setPadding(0, 0, 0, dp(6));
+        box.addView(s);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout inner = vbox();
+        inner.setPadding(dp(6), 0, dp(6), dp(6));
+        inner.addView(layoutCards(firstRun));
+        sv.addView(inner);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        showPanel(box);
+    }
+
     private void showThemes() {
         LinearLayout box = vbox();
         styleHeader(box, 0);
@@ -1539,6 +1612,15 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         list.setPadding(dp(8), dp(6), dp(8), dp(8));
         sv.addView(list);
         box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        TextView lh = label("ستایلی ڕیزبەندیی پیتەکان", 14, theme.text);
+        lh.setTypeface(font, Typeface.BOLD);
+        lh.setPadding(dp(6), dp(6), dp(6), dp(2));
+        list.addView(lh);
+        list.addView(layoutCards(false));
+        TextView th = label("ڕووکارەکان", 14, theme.text);
+        th.setTypeface(font, Typeface.BOLD);
+        th.setPadding(dp(6), dp(10), dp(6), dp(2));
+        list.addView(th);
         String current = Prefs.s(this, Prefs.THEME, "light");
         LinearLayout row = null;
         for (int i = 0; i < Theme.IDS.length; i++) {

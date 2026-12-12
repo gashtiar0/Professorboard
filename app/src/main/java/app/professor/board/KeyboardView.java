@@ -51,6 +51,7 @@ public class KeyboardView extends View {
     private int weight = 400;
     private float gapScale = 1f;
     private boolean editMode;
+    private boolean interactive = true;
     private Layouts.Key selectedKey;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -121,6 +122,11 @@ public class KeyboardView extends View {
     public void setSpaceLabel(String s) { spaceLabel = s == null ? "" : s; invalidate(); }
     public void setPreview(boolean p) { preview = p; }
     public void setHints(boolean h) { hints = h; invalidate(); }
+    /** A non-interactive copy is used as a small preview picture. */
+    public void setInteractive(boolean on) {
+        interactive = on;
+    }
+
     public void setEditMode(boolean on, Layouts.Key sel) {
         editMode = on;
         selectedKey = sel;
@@ -446,6 +452,7 @@ public class KeyboardView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (!interactive) return false;
         int action = e.getActionMasked();
         if (menuItems != null) {
             int idx = e.getActionIndex();
