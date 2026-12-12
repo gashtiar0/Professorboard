@@ -17,12 +17,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Fetch Kurdish font (Vazirmatn, SIL OFL)
-        run: |
-          mkdir -p app/src/main/assets/fonts
-          curl -fsSL -o app/src/main/assets/fonts/Vazirmatn.ttf \
-            "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" \
-            || echo "::warning::font download failed; system font will be used"
       - name: Build
         run: |
           set -o pipefail

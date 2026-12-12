@@ -45,6 +45,8 @@ public class KeyboardView extends View {
     private String spaceLabel = "";
     private boolean preview = true;
     private boolean hints = true;
+    private String shape = "round";
+    private float labelScale = 1f;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -114,6 +116,8 @@ public class KeyboardView extends View {
     public void setSpaceLabel(String s) { spaceLabel = s == null ? "" : s; invalidate(); }
     public void setPreview(boolean p) { preview = p; }
     public void setHints(boolean h) { hints = h; invalidate(); }
+    public void setShape(String s) { shape = s == null ? "round" : s; invalidate(); }
+    public void setLabelScale(float f) { labelScale = f; invalidate(); }
 
     public void setKeyHeightDp(float h) {
         keyH = dp(h);
@@ -177,7 +181,7 @@ public class KeyboardView extends View {
 
     private String displayText(String s) {
         if (Kurdish.isMark(s)) return "◌" + s;
-        if (layout != null && layout.latin && shift > 0) return s.toUpperCase(Locale.ROOT);
+        if (layout != null && layout.latin && shift > 0) return Layouts.upper(layout.lang, s);
         return s;
     }
 
@@ -185,7 +189,7 @@ public class KeyboardView extends View {
         if (k.code == Layouts.DEL && mode == M_DELSWIPE && k == pressed) {
             return Kurdish.toKuDigits("×" + delWords);
         }
-        if (k.code == 0 && layout != null && layout.latin && shift > 0) return k.label.toUpperCase(Locale.ROOT);
+        if (k.code == 0 && layout != null && layout.latin && shift > 0) return Layouts.upper(layout.lang, k.label);
         return k.label;
     }
 
@@ -197,6 +201,44 @@ public class KeyboardView extends View {
         if (w > max && s.length() > 2) txt.setTextSize(size * max / w);
         float base = cy - (txt.descent() + txt.ascent()) / 2f;
         c.drawText(s, cx, base, txt);
+    }
+
+    /** Draws a key in the chosen key style. */
+    private void styledKey(Canvas c, RectF r, int color, boolean pressedKey) {
+        switch (shape) {
+            case "flat":
+                if (pressedKey) {
+                    fill.setColor(color);
+                    c.drawRoundRect(r, dp(8), dp(8), fill);
+                }
+                return;
+            case "outline": {
+                if (pressedKey) {
+                    fill.setColor(color);
+                    c.drawRoundRect(r, dp(8), dp(8), fill);
+                }
+                Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
+                st.setStyle(Paint.Style.STROKE);
+                st.setStrokeWidth(dp(1.3f));
+                st.setColor(theme.subText);
+                c.drawRoundRect(r, dp(8), dp(8), st);
+                return;
+            }
+            case "square":
+                keyShape(c, r, color, dp(2));
+                return;
+            case "pill":
+                keyShape(c, r, color, Math.min(r.height(), r.width()) / 2f);
+                return;
+            case "bubble": {
+                float d = Math.min(r.width(), r.height());
+                RectF b = new RectF(r.centerX() - r.width() / 2f, r.centerY() - d / 2f, r.centerX() + r.width() / 2f, r.centerY() + d / 2f);
+                keyShape(c, b, color, d / 2f);
+                return;
+            }
+            default:
+                keyShape(c, r, color, dp(8));
+        }
     }
 
     private void keyShape(Canvas c, RectF r, int color, float rad) {
@@ -226,7 +268,7 @@ public class KeyboardView extends View {
                 else col = theme.key;
                 if (k.code == Layouts.SHIFT && shift > 0 && layout.latin) col = theme.key;
                 keyR.set(k.r.left + gx, k.r.top + gy, k.r.right - gx, k.r.bottom - gy);
-                keyShape(canvas, keyR, col, rad);
+                styledKey(canvas, keyR, col, k == pressed && popAlts == null && menuItems == null);
 
                 int tc = k.code == Layouts.ENTER ? theme.enterText : (special ? theme.specialText : theme.text);
                 float cx = keyR.centerX();
@@ -264,7 +306,7 @@ public class KeyboardView extends View {
                     default: {
                         String label = letterLabel(k);
                         int len = label.codePointCount(0, label.length());
-                        float size = len <= 1 ? keyH * 0.46f : (len <= 3 ? keyH * 0.32f : keyH * 0.24f);
+                        float size = (len <= 1 ? keyH * 0.46f : (len <= 3 ? keyH * 0.32f : keyH * 0.24f)) * labelScale;
                         boolean hasHint = hints && k.alts.length > 0;
                         drawText(canvas, label, cx, cy + (hasHint ? dp(3.5f) : 0), size, tc);
                         if (hasHint) {
@@ -596,7 +638,7 @@ public class KeyboardView extends View {
         if (pressed.alts == null || pressed.alts.length == 0) return;
         popAlts = new ArrayList<>();
         for (String a : pressed.alts) {
-            popAlts.add(layout != null && layout.latin && shift > 0 ? a.toUpperCase(Locale.ROOT) : a);
+            popAlts.add(layout != null && layout.latin && shift > 0 ? Layouts.upper(layout.lang, a) : a);
         }
         popCell = Math.max(pressed.r.width(), dp(40));
         float w = popCell * popAlts.size();

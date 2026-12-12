@@ -32,6 +32,7 @@ public final class Layouts {
         public String symLabel = "?123";
         public String abcLabel = "ABC";
         public String lang = "";
+        public String bottom = "";
 
         KbLayout(String id) { this.id = id; }
     }
@@ -75,6 +76,64 @@ public final class Layouts {
             "{sym}§1.5 ،¦,؛:«» {lang} {space}§4.2 .¦؟!…: {enter}§1.5"
     };
 
+    private static final String LATIN_BOTTOM = "{sym}§1.5 ,¦;:'\"- {lang} {space}§4.2 .¦?!…:- {enter}§1.5";
+
+    // ───────────── Persian ─────────────
+    private static final String[] FA = {
+            "ض ص ث ق ف غ ع ه¦ةۀ خ ح ج",
+            "ش س ی¦يئ ب ل ا¦آأ ت ن م ک¦ك گ",
+            "{shift}§1.1 ظ ط ز ژ ر ذ د پ و¦ؤ چ {del}§1.1",
+            "{sym}§1.5 ،¦,؛:«» {lang} {space}§4.2 .¦؟!…: {enter}§1.5"
+    };
+
+    // ───────────── Turkish (Q) ─────────────
+    private static final String[] TR = {
+            "q w e r t y u i¦ı o p ğ ü",
+            "a¦@â s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦) ş i",
+            "{shift}§1.2 z¦_ x¦$ c¦\" v¦' b¦: n¦; m¦/ ö ç {del}§1.2",
+            LATIN_BOTTOM
+    };
+
+    // ───────────── German (QWERTZ) ─────────────
+    private static final String[] DE = {
+            "q w e¦é r t z u¦ü i o¦ö p ü",
+            "a¦@ä s¦#ß d¦& f¦* g¦- h¦+ j¦= k¦( l¦) ö ä",
+            "{shift}§1.3 y¦_ x¦$ c¦\" v¦' b¦: n¦; m¦/ ß {del}§1.3",
+            LATIN_BOTTOM
+    };
+
+    // ───────────── French (AZERTY) ─────────────
+    private static final String[] FR = {
+            "a¦àâæ z e¦éèêë r t y u¦ùûü i¦îï o¦ôœ p",
+            "q¦@ s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦) m",
+            "{shift}§1.5 w¦_ x¦$ c¦ç v¦' b¦: n¦; '¦\"«» {del}§1.5",
+            LATIN_BOTTOM
+    };
+
+    // ───────────── Spanish ─────────────
+    private static final String[] ES = {
+            "q w e¦é r t y u¦úü i¦í o¦ó p",
+            "a¦@á s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦) ñ",
+            "{shift}§1.5 z¦_ x¦$ c¦\"ç v¦' b¦: n¦; m¦/ {del}§1.5",
+            "{sym}§1.5 ,¦;:¿¡'\"- {lang} {space}§4.2 .¦?!¿¡…:- {enter}§1.5"
+    };
+
+    // ───────────── Swedish ─────────────
+    private static final String[] SV = {
+            "q w e¦é r t y u i o p å",
+            "a¦@ s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦) ö ä",
+            "{shift}§1.5 z¦_ x¦$ c¦\" v¦' b¦: n¦; m¦/ {del}§1.5",
+            LATIN_BOTTOM
+    };
+
+    // ───────────── Russian ─────────────
+    private static final String[] RU = {
+            "й ц у к е¦ё н г ш щ з х",
+            "ф ы в а п р о л д ж э",
+            "{shift}§1.2 я ч с м и т ь¦ъ б ю {del}§1.2",
+            LATIN_BOTTOM
+    };
+
     private static final String[] SYM_LATIN = {
             "1 2 3 4 5 6 7 8 9 0",
             "@ # $¦€£¥¢₹ _ &¦¶ -¦–— +¦± (¦<[{ )¦>]} /¦\\",
@@ -106,17 +165,38 @@ public final class Layouts {
 
     private Layouts() {}
 
+    /** Every language, in settings order. */
+    public static final String[] ALL = {"so", "ku", "en", "ar", "fa", "tr", "de", "fr", "es", "sv", "ru"};
+
     public static boolean isLatin(String lang) {
-        return "ku".equals(lang) || "en".equals(lang);
+        return "ku".equals(lang) || "en".equals(lang) || "tr".equals(lang) || "de".equals(lang)
+                || "fr".equals(lang) || "es".equals(lang) || "sv".equals(lang);
+    }
+
+    public static boolean defaultOn(String lang) {
+        return "so".equals(lang) || "ku".equals(lang) || "en".equals(lang);
     }
 
     public static String langShort(String lang) {
         switch (lang) {
-            case "so": return "سۆرانی";
-            case "ku": return "Kurmancî";
+            case "so": return "کوردی · سۆرانی";
+            case "ku": return "Kurdî · Kurmancî";
             case "ar": return "العربية";
+            case "fa": return "فارسی";
+            case "tr": return "Türkçe";
+            case "de": return "Deutsch";
+            case "fr": return "Français";
+            case "es": return "Español";
+            case "sv": return "Svenska";
+            case "ru": return "Русский";
             default: return "English";
         }
+    }
+
+    /** Upper-case that respects Turkish i/İ and ı/I. */
+    public static String upper(String lang, String s) {
+        if ("tr".equals(lang)) return s.toUpperCase(new java.util.Locale("tr"));
+        return s.toUpperCase(java.util.Locale.ROOT);
     }
 
     public static KbLayout forLang(String lang, boolean numRow, boolean kuDigits) {
@@ -133,10 +213,20 @@ public final class Layouts {
             case "ar":
                 rows = AR; L.latin = false; L.spaceName = "العربية"; L.symLabel = "١٢٣"; L.abcLabel = "أ ب";
                 break;
+            case "fa":
+                rows = FA; L.latin = false; L.spaceName = "فارسی"; L.symLabel = "۱۲۳"; L.abcLabel = "ا ب";
+                break;
+            case "tr": rows = TR; L.latin = true; L.spaceName = "Türkçe"; break;
+            case "de": rows = DE; L.latin = true; L.spaceName = "Deutsch"; break;
+            case "fr": rows = FR; L.latin = true; L.spaceName = "Français"; break;
+            case "es": rows = ES; L.latin = true; L.spaceName = "Español"; break;
+            case "sv": rows = SV; L.latin = true; L.spaceName = "Svenska"; break;
+            case "ru": rows = RU; L.latin = true; L.spaceName = "Русский"; L.abcLabel = "АБВ"; break;
             default:
                 rows = EN; L.latin = true; L.spaceName = "English"; L.symLabel = "?123"; L.abcLabel = "ABC";
                 break;
         }
+        L.bottom = rows[rows.length - 1];
         boolean kd = kuDigits && !L.latin;
         if (numRow) L.rows.add(row("1 2 3 4 5 6 7 8 9 0", kd, false));
         for (int i = 0; i < rows.length; i++) L.rows.add(row(rows[i], kd, !numRow && i == 0));
@@ -155,8 +245,7 @@ public final class Layouts {
         L.spaceName = base.spaceName;
         for (String r : MARKS) L.rows.add(row(r, kuDigits, false));
         // same bottom row as the base layout
-        String[] src = "ar".equals(base.lang) ? AR : SO;
-        L.rows.add(row(src[src.length - 1], kuDigits, false));
+        L.rows.add(row(base.bottom, kuDigits, false));
         fixLabels(L, base);
         for (List<Key> r : L.rows) for (Key k : r) if (k.code == SHIFT) k.label = base.abcLabel;
         return L;

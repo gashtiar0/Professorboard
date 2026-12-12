@@ -35,6 +35,10 @@ public final class Prefs {
     public static final String SMART_LANG = "smart_lang";
     public static final String KEY_SCALE = "key_scale";
     public static final String BG_VER = "bg_ver";
+    public static final String KEY_FONT = "key_font";
+    public static final String KEY_SHAPE = "key_shape";
+    public static final String LABEL_SIZE = "label_size";
+    public static final String STYLE_NORMAL = "style_normal";
 
     public static final String DEFAULT_SHORTCUTS =
             "سچ\tسڵاو، چۆنی؟\n" +

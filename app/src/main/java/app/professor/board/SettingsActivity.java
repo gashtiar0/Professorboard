@@ -101,6 +101,7 @@ public class SettingsActivity extends Activity {
             }
             Prefs.put(this, Prefs.BG_VER, Prefs.i(this, Prefs.BG_VER, 0) + 1);
             Prefs.put(this, Prefs.THEME, "photo");
+            Prefs.put(this, Prefs.STYLE_NORMAL, false);
             Toast.makeText(this, "باکگراوندی کیبۆرد گۆڕا ✓", Toast.LENGTH_SHORT).show();
             build();
         } catch (Exception e) {
@@ -222,7 +223,8 @@ public class SettingsActivity extends Activity {
         TextView name = text("پڕۆفیسۆربۆرد", 26, Color.WHITE, true);
         name.setPadding(0, dp(8), 0, 0);
         head.addView(name);
-        head.addView(text("کیبۆردی کوردیی زیرەک · سۆرانی · کرمانجی · English · العربية", 13.5f, 0xFFDDEFE2, false));
+        head.addView(text("کیبۆردی کوردیی زیرەک · ١١ زمان", 13.5f, 0xFFDDEFE2, false));
+        head.addView(text("دروستکراوە لەلایەن گەشتیار یوسف و تیمی پرۆفیسۆر", 12.5f, 0xFFFEBD11, false));
         root.addView(head);
 
         // setup
@@ -265,6 +267,9 @@ public class SettingsActivity extends Activity {
                 "😀 هەموو ئیمۆجییەکان تا نوێترین وەشان (Emoji 17) و ڕەنگی پێست",
                 "💬 ڕستەی ئامادە بۆ سڵاو و بۆنەکان (نەورۆز، جەژن، لەدایکبوون...)",
                 "🧮 ژمێرەر: بیرکاری بنووسە و ئەنجامەکەی وەربگرە",
+                "🌍 ١١ زمان: سۆرانی، کرمانجی، English، العربية، فارسی، Türkçe، Deutsch، Français، Español، Svenska، Русский",
+                "🎨 ستایلی خۆت: فۆنتی پیت، شێوەی دوگمە، قەبارەی پیت، و گۆڕینی خێرا بۆ ستایلی ئاسایی",
+                "🕌 ڕستەی ئایینی ئامادە",
                 "🔒 هیچ مۆڵەتی ئینتەرنێتی نییە؛ لە خانەی وشەی نهێنی هیچ فێرنابێت"
         };
         for (String f : feats) {
@@ -302,6 +307,7 @@ public class SettingsActivity extends Activity {
                     return;
                 }
                 Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
+                Prefs.put(this, Prefs.STYLE_NORMAL, false);
             }
         });
         c2.addView(rg);
@@ -317,9 +323,14 @@ public class SettingsActivity extends Activity {
         // languages
         LinearLayout c3 = card("زمانەکان");
         c3.addView(text("بە دوگمەی 🌐 لە نێوانیاندا بگۆڕە", 12.5f, 0xFF6B776F, false));
-        final String[] keys = {Prefs.LANG_SO, Prefs.LANG_KU, Prefs.LANG_EN, Prefs.LANG_AR};
-        final String[] names = {"کوردی · سۆرانی", "Kurdî · Kurmancî", "English", "العربية"};
-        final boolean[] defs = {true, true, true, false};
+        final String[] keys = new String[Layouts.ALL.length];
+        final String[] names = new String[Layouts.ALL.length];
+        final boolean[] defs = new boolean[Layouts.ALL.length];
+        for (int i = 0; i < Layouts.ALL.length; i++) {
+            keys[i] = "lang_" + Layouts.ALL[i];
+            names[i] = Layouts.langShort(Layouts.ALL[i]);
+            defs[i] = Layouts.defaultOn(Layouts.ALL[i]);
+        }
         final List<CheckBox> boxes = new ArrayList<>();
         for (int i = 0; i < keys.length; i++) {
             final String k = keys[i];
@@ -372,7 +383,17 @@ public class SettingsActivity extends Activity {
 
         // about
         LinearLayout c7 = card("دەربارە");
-        c7.addView(text("پڕۆفیسۆربۆرد · وەشانی ٣.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
+        TextView by = text("دروستکراوە لەلایەن گەشتیار یوسف و تیمی پرۆفیسۆر", 15, GREEN, true);
+        by.setPadding(0, dp(2), 0, dp(6));
+        c7.addView(by);
+        bigButton(c7, "✈️ کەناڵی تەلەگرام: t.me/professorkurdish", 0xFF229ED9, v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/professorkurdish")));
+            } catch (Exception e) {
+                Toast.makeText(this, "t.me/professorkurdish", Toast.LENGTH_LONG).show();
+            }
+        });
+        c7.addView(text("پڕۆفیسۆربۆرد · وەشانی ٤.٠\nهیچ شتێک لە مۆبایلەکەت دەرناچێت، چونکە ئەپەکە مۆڵەتی ئینتەرنێتی نییە.\n"
                 + "دەستلێدانی درێژ لەسەر بۆشایی: گۆڕینی کیبۆرد · لەسەر 🌐: ڕێکخستنەکان", 13, 0xFF555555, false));
 
         updateStatus();
