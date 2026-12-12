@@ -48,6 +48,8 @@ public class KeyboardView extends View {
     private boolean hints = true;
     private String shape = "round";
     private float labelScale = 1f;
+    private int weight = 400;
+    private float gapScale = 1f;
     private boolean editMode;
     private Layouts.Key selectedKey;
 
@@ -127,6 +129,8 @@ public class KeyboardView extends View {
 
     public void setShape(String s) { shape = s == null ? "round" : s; invalidate(); }
     public void setLabelScale(float f) { labelScale = f; invalidate(); }
+    public void setWeight(int w) { weight = w; invalidate(); }
+    public void setGapScale(float g) { gapScale = g; invalidate(); }
 
     public void setKeyHeightDp(float h) {
         keyH = dp(h);
@@ -265,8 +269,14 @@ public class KeyboardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (layout == null) return;
-        float gx = dp(3f), gy = dp(4.5f), rad = dp(8);
+        float gx = dp(3f) * gapScale, gy = dp(4.5f) * gapScale, rad = dp(8);
         txt.setTypeface(font);
+        boolean variable = false;
+        try {
+            variable = txt.setFontVariationSettings("'wght' " + weight);
+        } catch (Exception ignored) {
+        }
+        txt.setFakeBoldText(!variable && weight >= 600);
         for (List<Layouts.Key> row : layout.rows) {
             for (Layouts.Key k : row) {
                 boolean special = isSpecial(k);
@@ -305,9 +315,15 @@ public class KeyboardView extends View {
                     case Layouts.LANG:
                         Icons.draw(canvas, "globe", cx - isz / 2, cy - isz / 2 + dp(2), isz, tc, false);
                         break;
-                    case Layouts.SPACE:
-                        drawText(canvas, spaceLabel, cx, cy + dp(1), keyH * 0.27f, theme.subText);
+                    case Layouts.SPACE: {
+                        txt.setTextSize(keyH * 0.27f);
+                        float sw = txt.measureText(spaceLabel);
+                        float maxW = keyR.width() * 0.85f;
+                        if (sw > maxW) txt.setTextSize(keyH * 0.27f * maxW / sw);
+                        txt.setColor(theme.subText);
+                        canvas.drawText(spaceLabel, cx, cy + dp(1) - (txt.descent() + txt.ascent()) / 2f, txt);
                         break;
+                    }
                     case Layouts.SYM:
                     case Layouts.ABC:
                     case Layouts.SYM2:

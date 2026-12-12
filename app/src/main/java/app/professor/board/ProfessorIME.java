@@ -92,7 +92,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     // prefs
     private boolean pSuggest, pLearn, pAutoR, pAutoCap, pDouble, pKuDigits, pShortcuts, pClip,
             pVibrate, pSound, pPreview, pNumRow, pHints, pSmartLang;
-    private int pVibMs, pKeyScale, pOneHand, pLabel;
+    private int pVibMs, pKeyScale, pOneHand, pLabel, pWeight, pGap;
     private boolean styleNormal;
     private String pShape, pFont;
     private android.graphics.Bitmap photoBg;
@@ -143,6 +143,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         pShape = Prefs.s(this, Prefs.KEY_SHAPE, "round");
         pFont = Prefs.s(this, Prefs.KEY_FONT, "vazir");
         pLabel = Prefs.i(this, Prefs.LABEL_SIZE, 100);
+        pWeight = Prefs.i(this, Prefs.LABEL_WEIGHT, 400);
+        pGap = Prefs.i(this, Prefs.KEY_GAP, 100);
         theme = Theme.get(styleNormal ? "light" : Prefs.s(this, Prefs.THEME, "light"));
         pSuggest = Prefs.b(this, Prefs.SUGGEST, true);
         pLearn = Prefs.b(this, Prefs.LEARN, true);
@@ -227,6 +229,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         kv.setFont(font);
         kv.setShape(styleNormal ? "round" : pShape);
         kv.setLabelScale(styleNormal ? 1f : pLabel / 100f);
+        kv.setWeight(styleNormal ? 400 : pWeight);
+        kv.setGapScale(styleNormal ? 1f : pGap / 100f);
         kv.setKeyHeightDp(keyHeightDp());
         kv.setPreview(pPreview);
         kv.setHints(pHints);
@@ -1250,6 +1254,10 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
 
     private void showEmoji(int cat) {
         commitComposing();
+        if (cat == 10) {
+            showKurdistan(EMOJI_ORDER);
+            return;
+        }
         loadEmoji();
         FrameLayout frame = new FrameLayout(this);
         LinearLayout box = vbox();
@@ -1318,27 +1326,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         if (list.isEmpty()) box.addView(note("هێشتا ئیمۆجیت بەکارنەهێناوە"));
         box.addView(g, new LinearLayout.LayoutParams(MATCH, 0, 1));
 
-        LinearLayout tabs = hbox();
-        tabs.setBackground(rounded(theme.pill, 16));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(MATCH, dp(44));
-        tlp.setMargins(dp(6), dp(2), dp(6), dp(6));
-        TextView abc = label(base != null ? base.abcLabel : "ABC", 14, theme.stripText);
-        abc.setGravity(Gravity.CENTER);
-        abc.setOnClickListener(v -> closePanel());
-        tabs.addView(abc, new LinearLayout.LayoutParams(0, MATCH, 1.4f));
-        for (int i = 0; i < EMOJI_TABS.length; i++) {
-            final int c = i;
-            TextView t = label(EMOJI_TABS[i], 18, theme.text);
-            t.setGravity(Gravity.CENTER);
-            t.setAlpha(i == cat ? 1f : 0.55f);
-            if (i == cat) t.setBackground(rounded(theme.key, 12));
-            t.setOnClickListener(v -> showEmoji(c));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
-            tabs.addView(t, lp);
-        }
-        IconView del = icon("del", theme.stripText, v -> handleDelete());
-        tabs.addView(del, new LinearLayout.LayoutParams(0, MATCH, 1.3f));
-        box.addView(tabs, tlp);
+        box.addView(emojiTabs(cat, EMOJI_ORDER), emojiTabsLp());
 
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
         blp.setMargins(0, dp(8), 0, 0);
@@ -1439,8 +1427,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             t.setPadding(dp(4), dp(10), dp(4), dp(4));
             list.addView(t);
             LinearLayout sizes = hbox();
-            int[] vals = {85, 100, 115, 130};
-            String[] sn = {"بچووک", "ئاسایی", "گەورە", "زۆر گەورە"};
+            int[] vals = {70, 85, 100, 115, 130, 150};
+            String[] sn = {"زۆر بچووک", "بچووک", "ئاسایی", "گەورە", "زۆر گەورە", "گەورەترین"};
             for (int i = 0; i < vals.length; i++) {
                 final int val = vals[i];
                 boolean on = !styleNormal && pLabel == val;
@@ -1451,12 +1439,38 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     showStyle(2);
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
-                lp.setMargins(dp(4), 0, dp(4), 0);
+                lp.setMargins(dp(2), 0, dp(2), 0);
                 sizes.addView(b, lp);
             }
             list.addView(sizes);
+            optionRow(list, "قەڵەوی پیت (بۆڵد)", new String[]{"تەنک", "ئاسایی", "نیوە قەڵەو", "قەڵەو", "زۆر قەڵەو"},
+                    new int[]{300, 400, 600, 750, 900}, pWeight, Prefs.LABEL_WEIGHT);
+            optionRow(list, "بۆشایی نێوان دوگمەکان", new String[]{"نزیک", "ئاسایی", "دوور", "زۆر دوور"},
+                    new int[]{40, 100, 160, 220}, pGap, Prefs.KEY_GAP);
         }
         showPanel(box);
+    }
+
+    private void optionRow(LinearLayout list, String title, String[] names, int[] vals, int current, String key) {
+        TextView t = label(title, 14, theme.text);
+        t.setPadding(dp(4), dp(12), dp(4), dp(4));
+        list.addView(t);
+        LinearLayout row = hbox();
+        for (int i = 0; i < vals.length; i++) {
+            final int val = vals[i];
+            boolean on = !styleNormal && current == val;
+            View b = tile(names[i], null, on ? theme.accent : theme.key, on ? 0xFFFFFFFF : theme.text, 12.5f, v -> {
+                Prefs.put(this, key, val);
+                if (key.equals(Prefs.LABEL_WEIGHT)) pWeight = val;
+                else pGap = val;
+                setStyleNormal(false);
+                showStyle(2);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            row.addView(b, lp);
+        }
+        list.addView(row);
     }
 
     private void styleHeader(LinearLayout box, int tab) {
@@ -1486,7 +1500,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         // tabs
         LinearLayout tabs = hbox();
         tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        String[] tn = {"ڕووکار", "فۆنتی پیتەکان", "شێوەی دوگمە"};
+        String[] tn = {"ڕووکار", "فۆنتی پیتەکان", "پیت و دوگمە"};
         for (int i = 0; i < 3; i++) {
             final int ti = i;
             TextView t = label(tn[i], 14, i == tab ? theme.accent : theme.subText);
@@ -1687,11 +1701,20 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             c.translate(pad, pad);
             sl.draw(c);
 
+            sendBitmap(bmp, "nastaliq", "نەستەعلیق");
+        } catch (Exception e) {
+            toast("دروستکردنی وێنە سەرکەوتوو نەبوو");
+        }
+    }
+
+    /** Sends a picture into the current app (as an image) or, if it can't take images, via the share sheet. */
+    private void sendBitmap(android.graphics.Bitmap bmp, String name, String label) {
+        try {
             java.io.File dir = new java.io.File(getCacheDir(), "share");
             if (!dir.exists()) dir.mkdirs();
             java.io.File[] old = dir.listFiles();
             if (old != null) for (java.io.File f : old) f.delete();
-            java.io.File out = new java.io.File(dir, "nastaliq_" + System.currentTimeMillis() + ".png");
+            java.io.File out = new java.io.File(dir, name + "_" + System.currentTimeMillis() + ".png");
             try (java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) {
                 bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fo);
             }
@@ -1707,7 +1730,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             }
             if (accepts && ic != null) {
                 android.view.inputmethod.InputContentInfo info = new android.view.inputmethod.InputContentInfo(
-                        uri, new android.content.ClipDescription("نەستەعلیق", new String[]{"image/png"}), null);
+                        uri, new android.content.ClipDescription(label, new String[]{"image/png"}), null);
                 boolean ok = ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null);
                 if (ok) {
                     toast("وێنەکە نێردرا ✓");
@@ -1718,14 +1741,139 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("image/png");
             send.putExtra(Intent.EXTRA_STREAM, uri);
-            send.setClipData(android.content.ClipData.newRawUri("نەستەعلیق", uri));
+            send.setClipData(android.content.ClipData.newRawUri(label, uri));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(send, "ناردنی وێنەی نەستەعلیق");
+            Intent chooser = Intent.createChooser(send, "ناردنی وێنە");
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(chooser);
         } catch (Exception e) {
-            toast("دروستکردنی وێنە سەرکەوتوو نەبوو");
+            toast("ناردنی وێنە سەرکەوتوو نەبوو");
         }
+    }
+
+    // ── Kurdistan flag (there is no Kurdistan flag emoji in Unicode, so it is sent as a sticker) ──
+    private static android.graphics.Bitmap flagBitmap(int w, boolean waving) {
+        int h = w * 2 / 3;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        android.graphics.Path clip = new android.graphics.Path();
+        clip.addRoundRect(new android.graphics.RectF(0, 0, w, h), w * 0.04f, w * 0.04f, android.graphics.Path.Direction.CW);
+        c.clipPath(clip);
+        p.setColor(0xFFED2024);
+        c.drawRect(0, 0, w, h / 3f, p);
+        p.setColor(0xFFFFFFFF);
+        c.drawRect(0, h / 3f, w, h * 2 / 3f, p);
+        p.setColor(0xFF278E43);
+        c.drawRect(0, h * 2 / 3f, w, h, p);
+        float cx = w / 2f, cy = h / 2f, r1 = h * 0.12f, r2 = h * 0.29f;
+        p.setColor(0xFFFEBD11);
+        android.graphics.Path sun = new android.graphics.Path();
+        int rays = 21;
+        for (int i = 0; i < rays; i++) {
+            double a = -Math.PI / 2 + i * 2 * Math.PI / rays;
+            double half = Math.PI / rays * 0.62;
+            float bx1 = cx + (float) Math.cos(a - half) * r1 * 1.05f, by1 = cy + (float) Math.sin(a - half) * r1 * 1.05f;
+            float tx = cx + (float) Math.cos(a) * r2, ty = cy + (float) Math.sin(a) * r2;
+            float bx2 = cx + (float) Math.cos(a + half) * r1 * 1.05f, by2 = cy + (float) Math.sin(a + half) * r1 * 1.05f;
+            sun.moveTo(bx1, by1);
+            sun.lineTo(tx, ty);
+            sun.lineTo(bx2, by2);
+            sun.close();
+        }
+        c.drawPath(sun, p);
+        c.drawCircle(cx, cy, r1 * 1.12f, p);
+        if (waving) {
+            Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sh.setShader(new android.graphics.LinearGradient(0, 0, w, 0,
+                    new int[]{0x22000000, 0x00000000, 0x26FFFFFF, 0x00000000, 0x22000000}, null,
+                    android.graphics.Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, sh);
+        }
+        return b;
+    }
+
+    private static final String[] KURDISTAN_TEXT = {
+            "☀️", "🟥⬜🟩", "🔴⚪🟢", "❤️🤍💚", "🟥⬜🟩☀️", "❤️🤍💚☀️", "☀️ کوردستان ☀️", "بژی کوردستان ☀️",
+            "🔥 نەورۆز پیرۆز 🔥", "❤️🤍💚 Kurdistan", "🏔️ کوردستان", "☀️❤️"
+    };
+
+    private void showKurdistan(int[] order) {
+        LinearLayout box = vbox();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = vbox();
+        list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        list.setPadding(dp(10), dp(8), dp(10), dp(8));
+        sv.addView(list);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+
+        LinearLayout stickers = hbox();
+        for (int i = 0; i < 2; i++) {
+            final boolean waving = i == 1;
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(flagBitmap(300, waving));
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            iv.setPadding(dp(6), dp(6), dp(6), dp(6));
+            iv.setBackground(tileBg(theme.key));
+            iv.setOnClickListener(v -> {
+                onFeedback();
+                sendBitmap(flagBitmap(512, waving), "kurdistan", "ئاڵای کوردستان");
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(78), 1);
+            lp.setMargins(dp(4), 0, dp(4), 0);
+            stickers.addView(iv, lp);
+        }
+        list.addView(stickers);
+        TextView hint = label("ئاڵای کوردستان لە ئیمۆجیی یونیکۆددا نییە، بۆیە وەک ستیکەر دەنێردرێت. ئەمانەی خوارەوەش وەک دەق دەچن:",
+                12, theme.subText);
+        hint.setPadding(dp(4), dp(8), dp(4), dp(6));
+        list.addView(hint);
+        LinearLayout row = null;
+        for (int i = 0; i < KURDISTAN_TEXT.length; i++) {
+            final String t = KURDISTAN_TEXT[i];
+            if (i % 3 == 0) {
+                row = hbox();
+                list.addView(row, new LinearLayout.LayoutParams(MATCH, dp(50)));
+            }
+            View b = tile(t, null, theme.key, theme.text, 16, v -> {
+                commit(t);
+                if (!t.contains(" ")) addRecentEmoji(t);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
+            lp.setMargins(dp(4), dp(3), dp(4), dp(3));
+            row.addView(b, lp);
+        }
+        box.addView(emojiTabs(10, order), emojiTabsLp());
+        showPanel(box);
+    }
+
+    private LinearLayout.LayoutParams emojiTabsLp() {
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(MATCH, dp(44));
+        tlp.setMargins(dp(6), dp(2), dp(6), dp(6));
+        return tlp;
+    }
+
+    private static final int[] EMOJI_ORDER = {0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+
+    private LinearLayout emojiTabs(int cat, int[] order) {
+        LinearLayout tabs = hbox();
+        tabs.setBackground(rounded(theme.pill, 16));
+        TextView abc = label(base != null ? base.abcLabel : "ABC", 13, theme.stripText);
+        abc.setGravity(Gravity.CENTER);
+        abc.setOnClickListener(v -> closePanel());
+        tabs.addView(abc, new LinearLayout.LayoutParams(0, MATCH, 1.4f));
+        for (final int c : order) {
+            String lab = c == 10 ? "☀️" : EMOJI_TABS[c];
+            TextView t = label(lab, 17, theme.text);
+            t.setGravity(Gravity.CENTER);
+            t.setAlpha(c == cat ? 1f : 0.55f);
+            if (c == cat) t.setBackground(rounded(theme.key, 12));
+            t.setOnClickListener(v -> showEmoji(c));
+            tabs.addView(t, new LinearLayout.LayoutParams(0, dp(36), 1));
+        }
+        IconView del = icon("del", theme.stripText, v -> handleDelete());
+        tabs.addView(del, new LinearLayout.LayoutParams(0, MATCH, 1.3f));
+        return tabs;
     }
 
     // ── edit / cursor panel ──
