@@ -26,14 +26,37 @@ jobs:
           {
           echo "secret length: ${#KEYSTORE_BASE64}"
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | sed 's/^KEYSTORE_BASE64://' | tr -d ' \n\r\t' | base64 -d > app/release.jks 2>&1 || echo "BASE64 DECODE FAILED"
-            ls -la app/release.jks
-            if keytool -list -keystore app/release.jks -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            # Accept either the bare base64 line or the whole secrets file pasted in.
+            python3 - <<'PY'
+          import base64, os, re
+          raw = os.environ.get("KEYSTORE_BASE64", "")
+          pw_secret = os.environ.get("KEYSTORE_PASSWORD", "").strip()
+          b64 = raw
+          pw_from_file = ""
+          if "KEYSTORE_PASSWORD:" in raw:
+              b64, rest = raw.split("KEYSTORE_PASSWORD:", 1)
+              pw_from_file = rest.strip().split()[0] if rest.strip() else ""
+          b64 = b64.replace("KEYSTORE_BASE64:", "")
+          b64 = re.sub(r"[^A-Za-z0-9+/=]", "", b64)
+          open("app/release.jks", "wb").write(base64.b64decode(b64))
+          if "KEYSTORE_PASSWORD:" in pw_secret:
+              pw_secret = pw_secret.split("KEYSTORE_PASSWORD:", 1)[1].strip().split()[0]
+          cands = [c for c in [pw_secret, pw_from_file] if c]
+          open("pw_candidates.txt", "w").write("\n".join(cands))
+          print("decoded", os.path.getsize("app/release.jks"), "bytes;", len(cands), "password candidates")
+          PY
+            OK=""
+            while read -r P; do
+              if [ -n "$P" ] && keytool -list -keystore app/release.jks -storepass "$P" >/dev/null 2>&1; then OK="$P"; break; fi
+            done < pw_candidates.txt
+            rm -f pw_candidates.txt
+            if [ -n "$OK" ]; then
               echo "keystore OK"
+              echo "::add-mask::$OK"
               echo "SIGNED=1" >> $GITHUB_ENV
+              echo "KS_PW=$OK" >> $GITHUB_ENV
             else
               echo "KEYSTORE CHECK FAILED (wrong password or broken base64)"
-              keytool -list -keystore app/release.jks -storepass "$KEYSTORE_PASSWORD" 2>&1 | tail -3
               exit 1
             fi
           else
@@ -42,8 +65,6 @@ jobs:
           } 2>&1 | tee build.log
           exit ${PIPESTATUS[0]}
       - name: Build
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           for i in 1 2 3; do

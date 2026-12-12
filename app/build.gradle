@@ -20,9 +20,9 @@ android {
             def ks = file("release.jks")
             if (ks.exists()) {
                 storeFile ks
-                storePassword System.getenv("KEYSTORE_PASSWORD")
+                storePassword System.getenv("KS_PW")
                 keyAlias "professor"
-                keyPassword System.getenv("KEYSTORE_PASSWORD")
+                keyPassword System.getenv("KS_PW")
             }
         }
     }
