@@ -291,6 +291,7 @@ public class SettingsActivity extends Activity {
                 "🕌 ڕستەی ئایینی ئامادە",
                 "🀄 چینی (پینیین) بە بێ ئینتەرنێت، و ١٧ زمان",
                 "🎤 نووسینی دەنگی، ژمارە بۆ وشەی کوردی، وشەی نهێنیی بەهێز",
+                "📷 سکانی بارکۆد و QR بە کامێرا یان لە وێنە، و دروستکردنی QR و بارکۆد",
                 "🧰 ئامرازەکان بە بەش: دەق، ژمارە (2,500 · دینار · مۆبایل · کۆکردنەوە)، کات و بەروار (کۆچی، کوردی، نەورۆز)، زانیاریی من و 📍 شوێن",
                 "✒ ستایلی کوردی (کـ۪ـوردی، ڪـوردی، ک و ر د...)، چوارچێوەی ناو، و وێنەی نەستەعلیق",
                 "🅱 پیتی قەڵەو و تەنک، قەبارەی پیت، و بۆشایی نێوان دوگمەکان",
@@ -333,7 +334,8 @@ public class SettingsActivity extends Activity {
                     pickBackground();
                     return;
                 }
-                Theme.choose(this, Theme.IDS[i]);
+                Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
+                Prefs.put(this, Prefs.STYLE_NORMAL, false);
                 Prefs.put(this, Prefs.STYLE_NORMAL, false);
             }
         });
@@ -384,8 +386,8 @@ public class SettingsActivity extends Activity {
         }
         c3.addView(text("ڕیزبەندیی سۆرانی", 15, 0xFF1F2A22, true));
         RadioGroup lg = new RadioGroup(this);
-        String[] lids = {"pro", "classic", "alpha", "persian"};
-        String[] lnames = {"پرۆفیسۆر (٤ ڕیز + Shift)", "کلاسیک (ڕیزی ژمارە + ٣ ڕیز)", "ئەلفوبێیی", "شوێنی پیتی فارسی"};
+        String[] lids = {"standard", "pro", "classic", "alpha", "persian"};
+        String[] lnames = {"ستاندارد (وەک کیبۆردی ئاسایی مۆبایل)", "پرۆفیسۆر (٤ ڕیز + Shift)", "کلاسیک (ڕیزی ژمارە + ٣ ڕیز)", "ئەلفوبێیی", "شوێنی پیتی فارسی"};
         String curL = Prefs.soLayout(this);
         for (int i = 0; i < lids.length; i++) {
             RadioButton rb = new RadioButton(this);

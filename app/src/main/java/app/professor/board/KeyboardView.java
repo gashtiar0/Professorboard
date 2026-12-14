@@ -31,7 +31,7 @@ public class KeyboardView extends View {
     }
 
     /** Long-press codes sent to the listener. */
-    public static final int SPACE_LONG = -20, SYM_LONG = -21, LANG_LONG = -22, ENTER_LONG = -23;
+    public static final int SPACE_LONG = -20, SYM_LONG = -21, LANG_LONG = -22, ENTER_LONG = -23, MIC_LONG = -24;
 
     private static final int M_NONE = 0, M_CURSOR = 1, M_DELSWIPE = 2;
 
@@ -686,6 +686,10 @@ public class KeyboardView extends View {
             case Layouts.LANG: longAction(LANG_LONG); return;
             case Layouts.ENTER: longAction(ENTER_LONG); return;
             default: break;
+        }
+        if ("mic".equals(pressed.hintIcon)) {
+            longAction(MIC_LONG);
+            return;
         }
         if (pressed.alts == null || pressed.alts.length == 0) return;
         popAlts = new ArrayList<>();

@@ -299,6 +299,12 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         updateShiftAuto();
         refreshSuggestions();
         if (!Prefs.b(this, Prefs.LAYOUT_CHOSEN, false) && !numberMode && !incognito) showLayoutChooser(true);
+        String scanned = Prefs.s(this, ScanActivity.PENDING, "");
+        if (!scanned.isEmpty()) {
+            Prefs.put(this, ScanActivity.PENDING, "");
+            InputConnection sic = getCurrentInputConnection();
+            if (sic != null) sic.commitText(scanned, 1);
+        }
     }
 
     @Override
@@ -520,6 +526,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 break;
             case KeyboardView.LANG_LONG:
                 showClipboard();
+                break;
+            case KeyboardView.MIC_LONG:
+                startVoice();
                 break;
             default:
                 break;
@@ -1554,9 +1563,9 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             lt.setPadding(dp(4), dp(12), dp(4), dp(4));
             list.addView(lt);
             LinearLayout lrow = hbox();
-            String[] ln = {"پرۆفیسۆر", "کلاسیک", "ئەلفوبێیی", "فارسی"};
-            String[] lid = {"pro", "classic", "alpha", "persian"};
-            for (int i = 0; i < 4; i++) {
+            String[] ln = {"ستاندارد", "پرۆفیسۆر", "کلاسیک", "ئەلفوبێیی", "فارسی"};
+            String[] lid = {"standard", "pro", "classic", "alpha", "persian"};
+            for (int i = 0; i < 5; i++) {
                 final String layoutId = lid[i];
                 boolean on = layoutId.equals(Prefs.soLayout(this));
                 View b = tile(ln[i], null, on ? theme.accent : theme.key, on ? 0xFFFFFFFF : theme.text, 12.5f, v -> {
@@ -1626,7 +1635,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         // tabs
         LinearLayout tabs = hbox();
         tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        String[] tn = {"ڕووکار", "فۆنتی پیتەکان", "پیت و دوگمە"};
+        String[] tn = {"ستایل و ڕەنگ", "فۆنتی پیتەکان", "پیت و دوگمە"};
         for (int i = 0; i < 3; i++) {
             final int ti = i;
             TextView t = label(tn[i], 14, i == tab ? theme.accent : theme.subText);
@@ -1639,11 +1648,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     // Design presets: arrangement + theme + key shape
-    private static final String[] P_NAMES = {"پرۆفیسۆر", "کلاسیک", "کوردستان", "شەو", "ئەلفوبێیی", "فارسی", "ئاسۆ", "زێڕین"};
-    private static final String[] P_LAYOUT = {"pro", "classic", "pro", "classic", "alpha", "persian", "pro", "classic"};
-    private static final String[] P_THEME = {"light", "yellow", "kurdistan", "dark", "mint", "ocean", "aurora", "gold"};
-    private static final String[] P_SHAPE = {"round", "round", "round", "pill", "square", "round", "bubble", "outline"};
-    private static final String[] P_SUB = {"٤ ڕیز + Shift", "ژمارە + ٣ ڕیز", "ئاڵای کوردستان", "تاریک و نەرم",
+    private static final String[] P_NAMES = {"ستاندارد", "پرۆفیسۆر", "کلاسیک", "کوردستان", "شەو", "ئەلفوبێیی", "فارسی", "ئاسۆ", "زێڕین"};
+    private static final String[] P_LAYOUT = {"standard", "pro", "classic", "pro", "classic", "alpha", "persian", "pro", "classic"};
+    private static final String[] P_THEME = {"light", "light", "yellow", "kurdistan", "dark", "mint", "ocean", "aurora", "gold"};
+    private static final String[] P_SHAPE = {"round", "round", "round", "round", "pill", "square", "bubble", "bubble", "outline"};
+    private static final String[] P_SUB = {"وەک کیبۆردی ئاسایی مۆبایل", "٤ ڕیز + Shift", "ژمارە + ٣ ڕیز", "ئاڵای کوردستان", "تاریک و نەرم",
             "بە ڕیزی ئەلفوبێ", "شوێنی پیتی فارسی", "گرادیەنت", "ڕەش و زێڕ"};
 
     private View presetCard(int i, boolean firstRun) {
@@ -1681,6 +1690,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             Prefs.put(this, Prefs.SO_LAYOUT, P_LAYOUT[idx]);
             Prefs.put(this, Prefs.THEME, P_THEME[idx]);
             Prefs.put(this, Prefs.KEY_SHAPE, P_SHAPE[idx]);
+            Prefs.put(this, Prefs.KEY_FONT, "vazir");
+            Prefs.put(this, Prefs.LABEL_WEIGHT, 400);
+            Prefs.put(this, Prefs.KEY_GAP, 100);
+            Prefs.put(this, Prefs.LABEL_SIZE, 100);
+            reloadStyle();
             Prefs.put(this, Prefs.LAYOUT_CHOSEN, true);
             pShape = P_SHAPE[idx];
             if (!"so".equals(lang) && langs.contains("so")) lang = "so";
@@ -1742,12 +1756,12 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         list.setPadding(dp(8), dp(6), dp(8), dp(8));
         sv.addView(list);
         box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        TextView lh = label("دیزاینە ئامادەکان (ڕیزبەندی + ڕووکار + شێوە)", 14, theme.text);
+        TextView lh = label("ستایلەکان (ڕیزبەندی + شێوەی دوگمە + ڕەنگ)", 14, theme.text);
         lh.setTypeface(font, Typeface.BOLD);
         lh.setPadding(dp(6), dp(6), dp(6), dp(2));
         list.addView(lh);
         list.addView(layoutCards(false));
-        TextView thTitle = label("ڕووکارەکان", 14, theme.text);
+        TextView thTitle = label("ڕەنگەکان (تەنها ڕەنگ دەگۆڕن، ستایلەکەت وەک خۆی دەمێنێت)", 14, theme.text);
         thTitle.setTypeface(font, Typeface.BOLD);
         thTitle.setPadding(dp(6), dp(10), dp(6), dp(2));
         list.addView(thTitle);
@@ -1795,8 +1809,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     startActivity(pick);
                     return;
                 }
-                Theme.choose(this, id);
-                reloadStyle();
+                Prefs.put(this, Prefs.THEME, id);   // colours only: the keyboard style stays as it is
                 setStyleNormal(false);
                 showThemes();
             });
@@ -2252,7 +2265,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     }
 
     private int toolsTab = 0;
-    private static final String[] TOOL_TABS = {"دەق", "ژمارە", "کات و بەروار", "زانیاریی من", "کیبۆرد"};
+    private static final String[] TOOL_TABS = {"دەق", "ژمارە", "کات و بەروار", "سکان و QR", "زانیاریی من", "کیبۆرد"};
 
     private List<Tool> toolsFor(int tab) {
         List<Tool> t = new ArrayList<>();
@@ -2307,7 +2320,22 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 t.add(new Tool("چەند ڕۆژ بۆ نەورۆز", "sparkle", true, () -> commit(Kurdish.daysToNewroz(kd))));
                 break;
             }
-            case 3: {
+            case 3:
+                t.add(new Tool("سکانی بارکۆد / QR بە کامێرا", "scan", false, () -> openScan("camera")));
+                t.add(new Tool("سکان لە وێنە", "scan", false, () -> openScan("image")));
+                t.add(new Tool("QR لە دەقەکە", "qr", true, () -> makeCode("qr")));
+                t.add(new Tool("بارکۆد لە دەقەکە", "qr", true, () -> makeCode("code128")));
+                t.add(new Tool("QR ی زانیاریی من", "qr", true, () -> {
+                    String v = MyInfo.vcard(this);
+                    if (v == null) {
+                        toast("سەرەتا لە ڕێکخستنەکان «زانیاریی من» پڕ بکەرەوە");
+                        return;
+                    }
+                    sendCode(v, "qr", "کارتی من");
+                }));
+                t.add(new Tool("QR ی شوێنی ئێستام", "qr", true, () -> toast("سەرەتا 📍 شوێنی ئێستام دابنێ، پاشان هەڵیبژێرە و QR لە دەقەکە دابگرە")));
+                break;
+            case 4: {
                 String[] keys = MyInfo.KEYS;
                 for (int k = 0; k < keys.length; k++) {
                     final String v = Prefs.s(this, keys[k], "");
@@ -2387,7 +2415,13 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             st.setPadding(0, dp(4), 0, dp(2));
             body.addView(st);
         }
-        if (toolsTab == 3 && MyInfo.isEmpty(this)) {
+        if (toolsTab == 3) {
+            TextView n = label("QR و بارکۆد وەک وێنە دەنێردرێن. ئەوەی سکان دەکرێت لە خانەی نووسینەکەدا دادەنرێت و کۆپیش دەکرێت.", 12.5f, theme.subText);
+            n.setGravity(Gravity.CENTER);
+            n.setPadding(dp(8), dp(6), dp(8), dp(4));
+            body.addView(n);
+        }
+        if (toolsTab == 4 && MyInfo.isEmpty(this)) {
             TextView n = label("ناو، ژمارە، ئیمەیڵ، ناونیشان و لینکەکانت یەک جار بنووسە، پاشان بە یەک دەستلێدان دایانبنێ.", 12.5f, theme.subText);
             n.setGravity(Gravity.CENTER);
             n.setPadding(dp(8), dp(6), dp(8), dp(4));
@@ -2851,5 +2885,36 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         for (int i = 0; i < 16; i++) b.append(chars.charAt(r.nextInt(chars.length())));
         commit(b.toString());
         toast("وشەی نهێنیی بەهێز دانرا");
+    }
+
+    // ── scanning and QR / barcode ──
+    private void openScan(String mode) {
+        commitComposing();
+        Intent i = new Intent(this, ScanActivity.class);
+        i.putExtra("mode", mode);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
+    private void makeCode(String type) {
+        String text = fieldText().trim();
+        if (text.isEmpty()) {
+            toast("سەرەتا دەقەکە یان لینکەکە بنووسە (یان هەڵیبژێرە)");
+            return;
+        }
+        sendCode(text, type, type.equals("qr") ? "QR" : "بارکۆد");
+    }
+
+    private void sendCode(String text, String type, String label) {
+        try {
+            android.graphics.Bitmap b = Codes.make(text, type);
+            if (b == null) {
+                toast("بارکۆد تەنها پیت و ژمارەی ئینگلیزی وەردەگرێت؛ QR بەکاربهێنە");
+                return;
+            }
+            sendBitmap(b, type, label);
+        } catch (Exception e) {
+            toast("دروستکردن سەرکەوتوو نەبوو");
+        }
     }
 }

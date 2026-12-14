@@ -313,6 +313,33 @@ public final class Icons {
                 c.drawCircle(x + s * .66f, y + s * .44f, s * .045f, f);
                 break;
             }
+            case "qr": {
+                float u = s * .1f;
+                float[][] fp = {{.14f, .14f}, {.56f, .14f}, {.14f, .56f}};
+                for (float[] q : fp) {
+                    R.set(x + s * q[0], y + s * q[1], x + s * (q[0] + .3f), y + s * (q[1] + .3f));
+                    c.drawRect(R, p);
+                    R.set(x + s * (q[0] + .1f), y + s * (q[1] + .1f), x + s * (q[0] + .2f), y + s * (q[1] + .2f));
+                    c.drawRect(R, f);
+                }
+                c.drawRect(x + s * .6f, y + s * .6f, x + s * .6f + u, y + s * .6f + u, f);
+                c.drawRect(x + s * .76f, y + s * .76f, x + s * .76f + u, y + s * .76f + u, f);
+                c.drawRect(x + s * .6f, y + s * .76f, x + s * .6f + u, y + s * .76f + u, f);
+                break;
+            }
+            case "scan": {
+                float a = s * .2f;
+                c.drawLine(x + s * .12f, y + s * .12f, x + s * .12f + a, y + s * .12f, p);
+                c.drawLine(x + s * .12f, y + s * .12f, x + s * .12f, y + s * .12f + a, p);
+                c.drawLine(x + s * .88f, y + s * .12f, x + s * .88f - a, y + s * .12f, p);
+                c.drawLine(x + s * .88f, y + s * .12f, x + s * .88f, y + s * .12f + a, p);
+                c.drawLine(x + s * .12f, y + s * .88f, x + s * .12f + a, y + s * .88f, p);
+                c.drawLine(x + s * .12f, y + s * .88f, x + s * .12f, y + s * .88f - a, p);
+                c.drawLine(x + s * .88f, y + s * .88f, x + s * .88f - a, y + s * .88f, p);
+                c.drawLine(x + s * .88f, y + s * .88f, x + s * .88f, y + s * .88f - a, p);
+                c.drawLine(x + s * .22f, y + s * .5f, x + s * .78f, y + s * .5f, p);
+                break;
+            }
             case "calc": {
                 R.set(x + s * .2f, y + s * .1f, x + s * .8f, y + s * .9f);
                 c.drawRoundRect(R, s * .1f, s * .1f, p);

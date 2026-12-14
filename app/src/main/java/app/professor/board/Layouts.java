@@ -56,6 +56,14 @@ public final class Layouts {
             "{sym}§1.3 {lang} ،¦,؛:«»\"- {space}§4.4 .¦؟!…:- {enter}§1.3"
     };
 
+    // Sorani, standard phone arrangement: 10 / 9 / 7 letters, the rest on long-press
+    private static final String[] SO_STANDARD = {
+            "ق و¦ۆ ە¦ة ر¦ڕ ت¦ط ی¦ێي ئ¦ءێ ح¦ع ۆ¦ؤ پ¦ث",
+            "{pad}§0.5 ا¦أآإ س¦شص د¦ذ ف¦ڤ گ¦غ ه¦ھە ژ ک¦ك ل¦ڵ {pad}§0.5",
+            "{shift}§1.5 ز¦ذضظ خ¦غ ج¦چ ڤ¦ف ب¦پ ن¦ڕ م¦ڵ {del}§1.5",
+            "{sym}§1.5 {comma} {lang} {space}§4.2 .¦؟!…:- {enter}§1.5"
+    };
+
     // Sorani in alphabetical order
     private static final String[] SO_ALPHA = {
             "ئ¦ءأ ا¦آ ب پ ت¦ط ج چ ح خ د¦ذ ر¦ڕ ڕ",
@@ -322,6 +330,8 @@ public final class Layouts {
             rows = SO_CLASSIC;
             numRow = false;
             L.symLabel = "!#١";
+        } else if ("standard".equals(soLayout) && "so".equals(lang)) {
+            rows = SO_STANDARD;
         } else if ("alpha".equals(soLayout) && "so".equals(lang)) {
             rows = SO_ALPHA;
         } else if ("persian".equals(soLayout) && "so".equals(lang)) {
@@ -494,6 +504,7 @@ public final class Layouts {
             case "emoji": k.code = EMOJI; k.label = "☺"; break;
             case "zwnj": k.code = 0; k.text = "‌"; k.label = "نیوە"; break;
             case "pad": k.code = PAD; k.label = ""; k.text = ""; break;
+            case "comma": k.code = 0; k.text = "،"; k.label = "،"; k.hintIcon = "mic"; break;
             default: k.code = 0; k.text = name; k.label = name; break;
         }
     }
