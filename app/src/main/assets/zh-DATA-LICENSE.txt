@@ -1,0 +1,3 @@
+zh.txt (Chinese pinyin input data) is built from:
+- CC-CEDICT, Creative Commons Attribution-ShareAlike 4.0 (https://cc-cedict.org) — this derived word list is shared under the same licence.
+- pinyin-data (ISC licence) and pinyin-pro (MIT licence) character and word readings.

@@ -161,6 +161,49 @@ public final class Layouts {
             LATIN_BOTTOM
     };
 
+    // ───────────── Chinese (pinyin on QWERTY) ─────────────
+    private static final String[] ZH = {
+            "q w e r t y u i o p",
+            "a¦@ s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦)",
+            "{shift}§1.5 z¦_ x¦$ c¦\" v¦ü b¦: n¦; m¦/ {del}§1.5",
+            "{sym}§1.5 ，¦,、；：“” {lang} {space}§4.2 。¦.？！…：“” {enter}§1.5"
+    };
+
+    private static final String[] IT = {
+            "q w e¦èé r t y u¦ùú i¦ìí o¦òó p",
+            "a¦@à s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦)",
+            "{shift}§1.5 z¦_ x¦$ c¦\" v¦' b¦: n¦; m¦/ {del}§1.5",
+            LATIN_BOTTOM
+    };
+
+    private static final String[] PT = {
+            "q w e¦éê r t y u¦úü i¦í o¦óôõ p",
+            "a¦@áàâã s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦) ç",
+            "{shift}§1.5 z¦_ x¦$ c¦\"ç v¦' b¦: n¦; m¦/ {del}§1.5",
+            LATIN_BOTTOM
+    };
+
+    private static final String[] NL = {
+            "q w e¦éëè r t y¦ĳ u¦üú i¦ïí o¦öó p",
+            "a¦@áä s¦# d¦& f¦* g¦- h¦+ j¦= k¦( l¦)",
+            "{shift}§1.5 z¦_ x¦$ c¦\" v¦' b¦: n¦; m¦/ {del}§1.5",
+            LATIN_BOTTOM
+    };
+
+    private static final String[] EL = {
+            "; ς ε¦έ ρ τ υ¦ύϋ θ ι¦ίϊ ο¦ό π",
+            "α¦ά σ δ φ γ η¦ή ξ κ λ",
+            "{shift}§1.5 ζ χ ψ ω¦ώ β ν μ {del}§1.5",
+            LATIN_BOTTOM
+    };
+
+    private static final String[] UR = {
+            "ق و¦ؤ ع ر¦ڑ ت¦ٹ ے¦ۓ ء¦ئ ی ہ¦ۃھ پ",
+            "ا¦آأ س¦صث د¦ڈذ ف گ¦غ ح¦ھ ج¦چ ک ل",
+            "{shift}§1.2 ز¦ذضظژ ش چ ط ب ن¦ں م ٹ ڈ ڑ {del}§1.2",
+            "{sym}§1.5 ،¦,؛: {lang} {space}§4.2 ۔¦.؟!… {enter}§1.5"
+    };
+
     private static final String[] SYM_LATIN = {
             "1 2 3 4 5 6 7 8 9 0",
             "@ # $¦€£¥¢₹ _ &¦¶ -¦–— +¦± (¦<[{ )¦>]} /¦\\",
@@ -193,11 +236,12 @@ public final class Layouts {
     private Layouts() {}
 
     /** Every language, in settings order. */
-    public static final String[] ALL = {"so", "ku", "en", "ar", "fa", "tr", "de", "fr", "es", "sv", "ru"};
+    public static final String[] ALL = {"so", "ku", "en", "ar", "fa", "tr", "zh", "de", "fr", "es", "it", "pt", "nl", "sv", "ru", "el", "ur"};
 
     public static boolean isLatin(String lang) {
         return "ku".equals(lang) || "en".equals(lang) || "tr".equals(lang) || "de".equals(lang)
-                || "fr".equals(lang) || "es".equals(lang) || "sv".equals(lang);
+                || "fr".equals(lang) || "es".equals(lang) || "sv".equals(lang)
+                || "it".equals(lang) || "pt".equals(lang) || "nl".equals(lang);
     }
 
     public static boolean defaultOn(String lang) {
@@ -216,6 +260,12 @@ public final class Layouts {
             case "es": return "Español";
             case "sv": return "Svenska";
             case "ru": return "Русский";
+            case "zh": return "中文 · 拼音";
+            case "it": return "Italiano";
+            case "pt": return "Português";
+            case "nl": return "Nederlands";
+            case "el": return "Ελληνικά";
+            case "ur": return "اردو";
             default: return "English";
         }
     }
@@ -258,6 +308,12 @@ public final class Layouts {
             case "es": rows = ES; L.latin = true; L.spaceName = "Español"; break;
             case "sv": rows = SV; L.latin = true; L.spaceName = "Svenska"; break;
             case "ru": rows = RU; L.latin = true; L.spaceName = "Русский"; L.abcLabel = "АБВ"; break;
+            case "zh": rows = ZH; L.latin = true; L.spaceName = "中文 · 拼音"; L.abcLabel = "拼音"; break;
+            case "it": rows = IT; L.latin = true; L.spaceName = "Italiano"; break;
+            case "pt": rows = PT; L.latin = true; L.spaceName = "Português"; break;
+            case "nl": rows = NL; L.latin = true; L.spaceName = "Nederlands"; break;
+            case "el": rows = EL; L.latin = true; L.spaceName = "Ελληνικά"; L.abcLabel = "ΑΒΓ"; break;
+            case "ur": rows = UR; L.latin = false; L.spaceName = "اردو"; L.symLabel = "١٢٣"; L.abcLabel = "ا ب"; break;
             default:
                 rows = EN; L.latin = true; L.spaceName = "English"; L.symLabel = "?123"; L.abcLabel = "ABC";
                 break;

@@ -3,6 +3,14 @@
 
     <!-- No INTERNET permission: nothing you type can ever leave the phone. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only for voice typing; the phone's own speech service does the recognition. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"

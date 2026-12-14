@@ -80,6 +80,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private float dragY;
     private Layouts.Key swapFirst;
     private final StringBuilder latinBuf = new StringBuilder();
+    private final Pinyin pinyin = new Pinyin();
+    private final StringBuilder zhBuf = new StringBuilder();
+    private List<Pinyin.Cand> zhCands = new ArrayList<>();
+    private android.speech.SpeechRecognizer recognizer;
+    private boolean listening;
     private final List<String> suggestions = new ArrayList<>();
     private String curWord = "";
     private final Map<String, String> shortcuts = new HashMap<>();
@@ -314,6 +319,10 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             if (ic != null) ic.finishComposingText();
             latinBuf.setLength(0);
         }
+        if (zhBuf.length() > 0 && candStart < 0) {
+            zhBuf.setLength(0);
+            zhCands.clear();
+        }
         if (panel == null) refreshSuggestions();
         updateShiftAuto();
     }
@@ -416,6 +425,17 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         forceTools = false;
+
+        if (isZh() && shift == 0 && t.length() == 1 && t.charAt(0) >= 'a' && t.charAt(0) <= 'z') {
+            pinyin.load(this);
+            zhBuf.append(t);
+            updateZh();
+            return;
+        }
+        if (zhBuf.length() > 0) {
+            commitZhAll();
+        }
+        if (isZh() && t.length() == 1 && Pinyin.punct(t.charAt(0)) != null) t = Pinyin.punct(t.charAt(0));
 
         if (translit && cur == base && base.latin && !latinField && isLetterText(t)) {
             latinBuf.append(t.toLowerCase(Locale.ROOT));
@@ -648,7 +668,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             if (i < codes.size()) {
                 switchLanguage(codes.get(i));
             } else if (i == codes.size()) {
-                openSettings();
+                showLanguages();
             } else {
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showInputMethodPicker();
@@ -658,14 +678,58 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
 
     private void commitComposing() {
         InputConnection ic = getCurrentInputConnection();
-        if (latinBuf.length() > 0 && ic != null) ic.finishComposingText();
+        if ((latinBuf.length() > 0 || zhBuf.length() > 0) && ic != null) ic.finishComposingText();
         latinBuf.setLength(0);
+        zhBuf.setLength(0);
+        zhCands.clear();
+    }
+
+    // ── Chinese pinyin ──
+    private boolean isZh() {
+        return base != null && "zh".equals(base.lang) && cur == base && !latinField;
+    }
+
+    private void updateZh() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        if (zhBuf.length() == 0) {
+            ic.commitText("", 1);
+            zhCands.clear();
+        } else {
+            ic.setComposingText(zhBuf.toString(), 1);
+            zhCands = pinyin.candidates(zhBuf.toString(), 60);
+        }
+        renderStrip();
+    }
+
+    private void pickZh(Pinyin.Cand c) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        ic.commitText(c.text, 1);
+        zhBuf.delete(0, Math.min(c.consume, zhBuf.length()));
+        if (zhBuf.length() > 0) updateZh();
+        else {
+            zhCands.clear();
+            refreshSuggestions();
+        }
+    }
+
+    /** Before punctuation or enter: take the best words for everything typed. */
+    private void commitZhAll() {
+        int guard = 0;
+        while (zhBuf.length() > 0 && !zhCands.isEmpty() && guard++ < 20) pickZh(zhCands.get(0));
+        if (zhBuf.length() > 0) commitComposing();
     }
 
     private void handleDelete() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         autoSpaced = false;
+        if (zhBuf.length() > 0) {
+            zhBuf.setLength(zhBuf.length() - 1);
+            updateZh();
+            return;
+        }
         if (latinBuf.length() > 0) {
             latinBuf.setLength(latinBuf.length() - 1);
             if (latinBuf.length() == 0) ic.commitText("", 1);
@@ -726,6 +790,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         forceTools = false;
+        if (zhBuf.length() > 0) {
+            if (!zhCands.isEmpty()) pickZh(zhCands.get(0));
+            else commitComposing();
+            return;
+        }
         if (latinBuf.length() > 0) {
             ic.finishComposingText();
             latinBuf.setLength(0);
@@ -762,6 +831,10 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         InputConnection ic = getCurrentInputConnection();
         EditorInfo ei = getCurrentInputEditorInfo();
         if (ic == null || ei == null) return;
+        if (zhBuf.length() > 0) {
+            commitComposing();   // enter keeps the typed letters as they are
+            return;
+        }
         commitComposing();
         learnCurrentWord(ic);
         autoSpaced = false;
@@ -824,7 +897,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         suggestions.clear();
         curWord = "";
         InputConnection ic = getCurrentInputConnection();
-        if (!numberMode && !incognito && pSuggest && !anyFancy() && ic != null && latinBuf.length() == 0 && panel == null) {
+        if (!numberMode && !incognito && pSuggest && !anyFancy() && ic != null && latinBuf.length() == 0 && zhBuf.length() == 0 && panel == null) {
             CharSequence sel = ic.getSelectedText(0);
             if (sel == null || sel.length() == 0) {
                 String before = str(ic.getTextBeforeCursor(64, 0));
@@ -959,6 +1032,39 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
 
         if (resizing) {
             addResizeBar(pill);
+            return;
+        }
+        if (listening) {
+            TextView l = label("🎤  گوێ دەگرم... قسە بکە", 15, theme.stripText);
+            l.setGravity(Gravity.CENTER);
+            pill.addView(l, new LinearLayout.LayoutParams(0, MATCH, 1));
+            TextView stop = label("وەستان", 13.5f, 0xFFFFFFFF);
+            stop.setGravity(Gravity.CENTER);
+            stop.setPadding(dp(14), 0, dp(14), 0);
+            stop.setBackground(rounded(0xFFED2024, 12));
+            stop.setOnClickListener(v -> stopVoice());
+            pill.addView(stop, new LinearLayout.LayoutParams(WRAP, dp(34)));
+            return;
+        }
+        if (zhBuf.length() > 0) {
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout row = hbox();
+            hs.addView(row);
+            for (int i = 0; i < zhCands.size(); i++) {
+                final Pinyin.Cand c = zhCands.get(i);
+                TextView t = label(c.text, 19, i == 0 ? theme.text : theme.stripText);
+                if (i == 0) t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setGravity(Gravity.CENTER);
+                t.setPadding(dp(12), 0, dp(12), 0);
+                t.setOnClickListener(v -> {
+                    onFeedback();
+                    pickZh(c);
+                });
+                row.addView(t, new LinearLayout.LayoutParams(WRAP, dp(40)));
+            }
+            if (zhCands.isEmpty()) row.addView(label("  " + zhBuf, 16, theme.subText));
+            pill.addView(hs, new LinearLayout.LayoutParams(MATCH, MATCH));
             return;
         }
         if (editingLayout) {
@@ -1689,7 +1795,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     startActivity(pick);
                     return;
                 }
-                Prefs.put(this, Prefs.THEME, id);
+                Theme.choose(this, id);
+                reloadStyle();
                 setStyleNormal(false);
                 showThemes();
             });
@@ -2152,10 +2259,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 "کاتژمێر", "Aa گەورە / بچووک", "بۆشایی زیادە",
                 "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو",
                 "ژمێرەر =", "ستایلی من ⇄ ئاسایی", "Aa→ئا", "ڕستە ئامادەکان", "ڕێکخستنەکان", "تەلەگرام",
-                "ڕێکخستنی شوێنی پیتەکان", "زیادکردن بۆ ڕستە ئامادەکان", "ڕیزبەندی من ⇄ بنەڕەت", "گەورە / بچووککردنی کیبۆرد"
+                "ڕێکخستنی شوێنی پیتەکان", "زیادکردن بۆ ڕستە ئامادەکان", "ڕیزبەندی من ⇄ بنەڕەت", "گەورە / بچووککردنی کیبۆرد",
+                "🎤 نووسینی دەنگی", "ژمارە بۆ وشە", "وشەی نهێنیی بەهێز", "پێچەوانەکردنەوەی دەق", "زمانەکان"
         };
         String[] icons = {"translit", "translit", "done", "calc", "sparkle", "sparkle", "gear", "font", "space", "hand", "clip", "trash",
-                "calc", "palette", "translit", "chat", "gear", "send", "keyboard", "chat", "keyboard", "hand"};
+                "calc", "palette", "translit", "chat", "gear", "send", "keyboard", "chat", "keyboard", "hand", "mic", "calc", "done", "undo", "globe"};
         Runnable[] acts = {
                 () -> transform(Kurdish::latinToSorani),
                 () -> transform(Kurdish::soraniToLatin),
@@ -2196,7 +2304,12 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 this::startLayoutEdit,
                 this::addCurrentToPhrases,
                 this::toggleMyLayout,
-                this::startResize
+                this::startResize,
+                this::startVoice,
+                this::numberToWords,
+                this::insertPassword,
+                () -> transform(x -> new StringBuilder(x).reverse().toString()),
+                this::showLanguages
         };
         LinearLayout row = null;
         for (int i = 0; i < names.length; i++) {
@@ -2205,7 +2318,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 body.addView(row, new LinearLayout.LayoutParams(MATCH, dp(82)));
             }
             final Runnable a = acts[i];
-            final boolean leaves = i >= 14 && i != 19 && i != 20;
+            final boolean leaves = i >= 14 && i != 19;
             View b = tile(names[i], null, theme.key, theme.text, 13.5f, v -> {
                 a.run();
                 if (!leaves && panel != null) showToolsPanel();
@@ -2358,5 +2471,178 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             list.addView(card, lp);
         }
         showPanel(box);
+    }
+
+    private void reloadStyle() {
+        pShape = Prefs.s(this, Prefs.KEY_SHAPE, "round");
+        pFont = Prefs.s(this, Prefs.KEY_FONT, "vazir");
+        pWeight = Prefs.i(this, Prefs.LABEL_WEIGHT, 400);
+        pGap = Prefs.i(this, Prefs.KEY_GAP, 100);
+        pLabel = Prefs.i(this, Prefs.LABEL_SIZE, 100);
+    }
+
+    // ── languages, on the keyboard itself ──
+    private void showLanguages() {
+        commitComposing();
+        LinearLayout box = vbox();
+        panelHeader(box, "زمانەکان");
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = vbox();
+        list.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        list.setPadding(dp(8), dp(4), dp(8), dp(8));
+        sv.addView(list);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        LinearLayout row = null;
+        for (int i = 0; i < Layouts.ALL.length; i++) {
+            final String code = Layouts.ALL[i];
+            if (i % 2 == 0) {
+                row = hbox();
+                list.addView(row, new LinearLayout.LayoutParams(MATCH, dp(52)));
+            }
+            final boolean on = langs.contains(code);
+            View t = tile((on ? "✓  " : "") + Layouts.langShort(code), null, on ? theme.accent : theme.key,
+                    on ? 0xFFFFFFFF : theme.text, 14.5f, v -> {
+                        if (on && langs.size() == 1) {
+                            toast("لانیکەم یەک زمان پێویستە");
+                            return;
+                        }
+                        Prefs.put(this, "lang_" + code, !on);
+                        if (on) langs.remove(code);
+                        else langs.add(code);
+                        java.util.List<String> ordered = new ArrayList<>();
+                        for (String x : Layouts.ALL) if (langs.contains(x)) ordered.add(x);
+                        langs.clear();
+                        langs.addAll(ordered);
+                        if (!langs.contains(lang)) switchLanguage(langs.get(0));
+                        showLanguages();
+                    });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(t, lp);
+        }
+        TextView hint = label("دەستلێدان: چالاککردن / کوژاندنەوە · بە 🌐 لە نێوانیاندا بگۆڕە", 12, theme.subText);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(8), 0, 0);
+        list.addView(hint);
+        showPanel(box);
+    }
+
+    // ── voice typing (uses the phone's own speech service) ──
+    private String speechTag() {
+        String l = base != null ? base.lang : "en";
+        switch (l) {
+            case "so": return "ckb-IQ";
+            case "ku": return "ku-TR";
+            case "ar": return "ar-IQ";
+            case "fa": return "fa-IR";
+            case "tr": return "tr-TR";
+            case "zh": return "zh-CN";
+            case "de": return "de-DE";
+            case "fr": return "fr-FR";
+            case "es": return "es-ES";
+            case "it": return "it-IT";
+            case "pt": return "pt-BR";
+            case "nl": return "nl-NL";
+            case "sv": return "sv-SE";
+            case "ru": return "ru-RU";
+            case "el": return "el-GR";
+            case "ur": return "ur-PK";
+            default: return "en-US";
+        }
+    }
+
+    private void startVoice() {
+        commitComposing();
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Intent i = new Intent(this, SettingsActivity.class);
+            i.putExtra("ask_mic", true);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            toast("مۆڵەتی مایک بدە، پاشان دووبارە هەوڵ بدەرەوە");
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("خزمەتگوزاریی ناسینەوەی دەنگ لەم مۆبایلەدا نییە");
+            return;
+        }
+        if (recognizer == null) recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+            @Override public void onReadyForSpeech(android.os.Bundle b) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float v) {}
+            @Override public void onBufferReceived(byte[] b) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onPartialResults(android.os.Bundle b) {}
+            @Override public void onEvent(int t, android.os.Bundle b) {}
+            @Override public void onError(int error) {
+                listening = false;
+                renderStrip();
+                toast(error == android.speech.SpeechRecognizer.ERROR_NO_MATCH ? "هیچ قسەیەک نەناسرایەوە"
+                        : (error == android.speech.SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                        || error == android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                        ? "ئەم زمانە بۆ دەنگ پشتگیری ناکرێت، زمانێکی تر هەڵبژێرە" : "نووسینی دەنگی سەرکەوتوو نەبوو"));
+            }
+            @Override public void onResults(android.os.Bundle b) {
+                listening = false;
+                java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                if (r != null && !r.isEmpty()) commit(r.get(0) + " ");
+                refreshSuggestions();
+            }
+        });
+        Intent it = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, speechTag());
+        try {
+            recognizer.startListening(it);
+            listening = true;
+            closePanelSilently();
+            renderStrip();
+        } catch (Exception e) {
+            toast("نووسینی دەنگی سەرکەوتوو نەبوو");
+        }
+    }
+
+    private void stopVoice() {
+        if (recognizer != null) recognizer.cancel();
+        listening = false;
+        refreshSuggestions();
+    }
+
+    // ── extra text tools ──
+    private void numberToWords() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        CharSequence sel = ic.getSelectedText(0);
+        String src = sel != null && sel.length() > 0 ? sel.toString() : str(ic.getTextBeforeCursor(30, 0));
+        String digits = Kurdish.toLatinDigits(src).replaceAll("^.*?(\\d+)\\s*$", "$1");
+        if (!digits.matches("\\d{1,15}")) {
+            toast("ژمارەیەک بنووسە، نموونە: ٢٥٠٠");
+            return;
+        }
+        String words = Kurdish.numberToWords(Long.parseLong(digits));
+        if (sel != null && sel.length() > 0) {
+            ic.commitText(words, 1);
+        } else {
+            int len = 0;
+            String b = src;
+            int i = b.length();
+            while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+            while (i > 0 && Character.isDigit(b.charAt(i - 1))) {
+                i--;
+                len++;
+            }
+            int trail = b.length() - (i + len);
+            ic.deleteSurroundingText(len + trail, 0);
+            ic.commitText(words, 1);
+        }
+    }
+
+    private void insertPassword() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?";
+        java.security.SecureRandom r = new java.security.SecureRandom();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 16; i++) b.append(chars.charAt(r.nextInt(chars.length())));
+        commit(b.toString());
+        toast("وشەی نهێنیی بەهێز دانرا");
     }
 }

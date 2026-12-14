@@ -14,6 +14,51 @@ public final class Theme {
     public boolean photo;
     /** Colour of number-row keys (0 = same as other keys). */
     public int numKey;
+    /** The design that comes with the theme: key shape, key font, label weight and key spacing. */
+    public String dShape = "round", dFont = "vazir";
+    public int dWeight = 400, dGap = 100;
+
+    private Theme design(String shape, String fontId, int weight, int gap) {
+        dShape = shape;
+        dFont = fontId;
+        dWeight = weight;
+        dGap = gap;
+        return this;
+    }
+
+    /** Saves the theme together with its own design. */
+    public static void choose(android.content.Context c, String id) {
+        Theme t = get(id);
+        Prefs.put(c, Prefs.THEME, id);
+        Prefs.put(c, Prefs.KEY_SHAPE, t.dShape);
+        Prefs.put(c, Prefs.KEY_FONT, t.dFont);
+        Prefs.put(c, Prefs.LABEL_WEIGHT, t.dWeight);
+        Prefs.put(c, Prefs.KEY_GAP, t.dGap);
+        Prefs.put(c, Prefs.STYLE_NORMAL, false);
+    }
+
+    public static Theme get(String id) {
+        Theme t = base(id);
+        switch (id == null ? "light" : id) {
+            case "dark": return t.design("pill", "sans", 500, 100);
+            case "kurdistan": return t.design("round", "kufi", 700, 100);
+            case "professor": return t.design("square", "vazir", 700, 60);
+            case "amoled": return t.design("flat", "sans", 400, 100);
+            case "ocean": return t.design("pill", "naskh", 500, 130);
+            case "aurora": return t.design("bubble", "reem", 600, 160);
+            case "sunsetglow": return t.design("pill", "kufi", 600, 130);
+            case "gold": return t.design("outline", "amiri", 400, 100);
+            case "yellow": return t.design("round", "vazir", 600, 100);
+            case "rose": return t.design("pill", "naskh", 400, 130);
+            case "purple": return t.design("round", "reem", 500, 100);
+            case "sunset": return t.design("square", "kufi", 500, 100);
+            case "mint": return t.design("square", "sans", 500, 160);
+            case "lavender": return t.design("bubble", "naskh", 400, 130);
+            case "coffee": return t.design("outline", "sheh", 500, 100);
+            case "photo": return t.design("round", "vazir", 600, 100);
+            default: return t.design("round", "vazir", 400, 100);
+        }
+    }
 
     private Theme(int bg, int key, int keyPressed, int special, int text, int specialText, int subText,
                   int enterBg, int enterText, int stripText, int accent, int popupBg, int pill, int shadow) {
@@ -42,7 +87,7 @@ public final class Theme {
         return this;
     }
 
-    public static Theme get(String id) {
+    private static Theme base(String id) {
         if (id == null) id = "light";
         switch (id) {
             case "dark":

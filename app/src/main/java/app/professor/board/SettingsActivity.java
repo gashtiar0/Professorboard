@@ -60,9 +60,18 @@ public class SettingsActivity extends Activity {
         setContentView(sv);
         build();
         if (getIntent() != null && getIntent().getBooleanExtra("pick_bg", false)) pickBackground();
+        if (getIntent() != null && getIntent().getBooleanExtra("ask_mic", false)) askMic();
     }
 
     private static final int REQ_BG = 41;
+
+    private void askMic() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "مۆڵەتی مایک دراوە ✓", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 42);
+    }
 
     private void pickBackground() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -224,7 +233,7 @@ public class SettingsActivity extends Activity {
         TextView name = text("پڕۆفیسۆربۆرد", 26, Color.WHITE, true);
         name.setPadding(0, dp(8), 0, 0);
         head.addView(name);
-        head.addView(text("کیبۆردی کوردیی زیرەک · ١١ زمان", 13.5f, 0xFFDDEFE2, false));
+        head.addView(text("کیبۆردی کوردیی زیرەک · ١٧ زمان", 13.5f, 0xFFDDEFE2, false));
         head.addView(text("دروستکراوە لەلایەن گەشتیار یوسف و تیمی پرۆفیسۆر", 12.5f, 0xFFFEBD11, false));
         root.addView(head);
 
@@ -271,6 +280,8 @@ public class SettingsActivity extends Activity {
                 "🌍 ١١ زمان: سۆرانی، کرمانجی، English، العربية، فارسی، Türkçe، Deutsch، Français، Español، Svenska، Русский",
                 "🎨 ستایلی خۆت: فۆنتی پیت، شێوەی دوگمە، قەبارەی پیت، و گۆڕینی خێرا بۆ ستایلی ئاسایی",
                 "🕌 ڕستەی ئایینی ئامادە",
+                "🀄 چینی (پینیین) بە بێ ئینتەرنێت، و ١٧ زمان",
+                "🎤 نووسینی دەنگی، ژمارە بۆ وشەی کوردی، وشەی نهێنیی بەهێز",
                 "✒ ستایلی کوردی (کـ۪ـوردی، ڪـوردی، ک و ر د...)، چوارچێوەی ناو، و وێنەی نەستەعلیق",
                 "🅱 پیتی قەڵەو و تەنک، قەبارەی پیت، و بۆشایی نێوان دوگمەکان",
                 "☀️ ئاڵای کوردستان وەک ستیکەر لە بەشی ئیمۆجی",
@@ -312,13 +323,14 @@ public class SettingsActivity extends Activity {
                     pickBackground();
                     return;
                 }
-                Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
+                Theme.choose(this, Theme.IDS[i]);
                 Prefs.put(this, Prefs.STYLE_NORMAL, false);
             }
         });
         c2.addView(rg);
         seek(c2, "قەبارەی دوگمەکان", Prefs.KEY_SCALE, 80, 130, 100, "%");
         bigButton(c2, "🖼 وێنەی خۆت بکە بە باکگراوند", GREEN, v -> pickBackground());
+        bigButton(c2, "🎤 مۆڵەتی مایک بۆ نووسینی دەنگی", 0xFF3949AB, v -> askMic());
         toggle(c2, "ڕیزی ژمارە لە سەرەوە", null, Prefs.NUM_ROW, false);
         toggle(c2, "پیشاندانی پیت لە کاتی داگرتن", null, Prefs.PREVIEW, true);
         toggle(c2, "پیشاندانی هێمای دەستلێدانی درێژ", "پیتێکی بچووک لە گۆشەی دوگمە", Prefs.HINTS, true);

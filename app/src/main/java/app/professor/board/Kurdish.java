@@ -352,6 +352,44 @@ public final class Kurdish {
         return kuDigits ? toKuDigits(out) : out;
     }
 
+    private static final String[] ONES = {"سفر", "یەک", "دوو", "سێ", "چوار", "پێنج", "شەش", "حەوت", "هەشت", "نۆ",
+            "دە", "یازدە", "دوازدە", "سێزدە", "چواردە", "پازدە", "شازدە", "حەڤدە", "هەژدە", "نۆزدە"};
+    private static final String[] TENS = {"", "", "بیست", "سی", "چل", "پەنجا", "شەست", "حەفتا", "هەشتا", "نەوەد"};
+
+    private static String below1000(int n) {
+        StringBuilder b = new StringBuilder();
+        int h = n / 100, r = n % 100;
+        if (h > 0) b.append(h == 1 ? "سەد" : ONES[h] + " سەد");
+        if (r > 0) {
+            if (b.length() > 0) b.append(" و ");
+            if (r < 20) b.append(ONES[r]);
+            else {
+                b.append(TENS[r / 10]);
+                if (r % 10 > 0) b.append(" و ").append(ONES[r % 10]);
+            }
+        }
+        return b.toString();
+    }
+
+    /** 2500 → دوو هەزار و پێنج سەد */
+    public static String numberToWords(long n) {
+        if (n == 0) return ONES[0];
+        String[] scale = {"", "هەزار", "ملیۆن", "ملیار", "تریلیۆن"};
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        int i = 0;
+        while (n > 0 && i < scale.length) {
+            int chunk = (int) (n % 1000);
+            if (chunk > 0) {
+                String w = below1000(chunk);
+                if (i > 0) w = (chunk == 1 && i == 1) ? scale[i] : w + " " + scale[i];
+                parts.add(0, w);
+            }
+            n /= 1000;
+            i++;
+        }
+        return String.join(" و ", parts);
+    }
+
     public static String collapseSpaces(String s) {
         return s.replaceAll("[ \\t]{2,}", " ").replaceAll(" +([.,!?،؛؟:])", "$1").trim();
     }
