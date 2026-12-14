@@ -118,7 +118,6 @@ public class SettingsActivity extends Activity {
             }
             Prefs.put(this, Prefs.BG_VER, Prefs.i(this, Prefs.BG_VER, 0) + 1);
             Prefs.put(this, Prefs.THEME, "photo");
-            Prefs.put(this, Prefs.STYLE_NORMAL, false);
             Toast.makeText(this, "باکگراوندی کیبۆرد گۆڕا ✓", Toast.LENGTH_SHORT).show();
             build();
         } catch (Exception e) {
@@ -335,8 +334,6 @@ public class SettingsActivity extends Activity {
                     return;
                 }
                 Prefs.put(this, Prefs.THEME, Theme.IDS[i]);
-                Prefs.put(this, Prefs.STYLE_NORMAL, false);
-                Prefs.put(this, Prefs.STYLE_NORMAL, false);
             }
         });
         c2.addView(rg);

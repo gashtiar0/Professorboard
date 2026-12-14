@@ -26,17 +26,6 @@ public final class Theme {
         return this;
     }
 
-    /** Saves the theme together with its own design. */
-    public static void choose(android.content.Context c, String id) {
-        Theme t = get(id);
-        Prefs.put(c, Prefs.THEME, id);
-        Prefs.put(c, Prefs.KEY_SHAPE, t.dShape);
-        Prefs.put(c, Prefs.KEY_FONT, t.dFont);
-        Prefs.put(c, Prefs.LABEL_WEIGHT, t.dWeight);
-        Prefs.put(c, Prefs.KEY_GAP, t.dGap);
-        Prefs.put(c, Prefs.STYLE_NORMAL, false);
-    }
-
     public static Theme get(String id) {
         Theme t = base(id);
         switch (id == null ? "light" : id) {

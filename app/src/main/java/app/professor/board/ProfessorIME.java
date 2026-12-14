@@ -150,7 +150,8 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         pLabel = Prefs.i(this, Prefs.LABEL_SIZE, 100);
         pWeight = Prefs.i(this, Prefs.LABEL_WEIGHT, 400);
         pGap = Prefs.i(this, Prefs.KEY_GAP, 100);
-        theme = Theme.get(styleNormal ? "light" : Prefs.s(this, Prefs.THEME, "light"));
+        // colours never depend on the style: "normal style" only resets shape, font and sizes
+        theme = Theme.get(Prefs.s(this, Prefs.THEME, "light"));
         pSuggest = Prefs.b(this, Prefs.SUGGEST, true);
         pLearn = Prefs.b(this, Prefs.LEARN, true);
         pAutoR = Prefs.b(this, Prefs.AUTO_R, true);
@@ -1454,7 +1455,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
     private void setStyleNormal(boolean normal) {
         styleNormal = normal;
         Prefs.put(this, Prefs.STYLE_NORMAL, normal);
-        theme = Theme.get(normal ? "light" : Prefs.s(this, Prefs.THEME, "light"));
+        theme = Theme.get(Prefs.s(this, Prefs.THEME, "light"));
         applyLook();
     }
 
@@ -1780,7 +1781,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF6A3093, 0xFF0F9B0F})
                     : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{th.bgTop, th.bgBottom});
             bg.setCornerRadius(dp(12));
-            boolean sel = !styleNormal && id.equals(current);
+            boolean sel = id.equals(current);
             bg.setStroke(dp(sel ? 3 : 1), sel ? theme.accent : theme.shadow);
             card.setBackground(bg);
             card.setPadding(dp(8), dp(10), dp(8), dp(8));
@@ -1809,8 +1810,11 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     startActivity(pick);
                     return;
                 }
-                Prefs.put(this, Prefs.THEME, id);   // colours only: the keyboard style stays as it is
-                setStyleNormal(false);
+                // colours only: layout, key shape, sizes, spacing and letter style all stay as they are
+                Prefs.put(this, Prefs.THEME, id);
+                theme = Theme.get(id);
+                applyLook();
+                renderStrip();
                 showThemes();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP, 1);
