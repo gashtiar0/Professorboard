@@ -113,7 +113,13 @@ public final class Codes {
     }
 
     private static String esc(String s) {
-        return s.replace("\\", "\\\\").replace(";", "\;").replace(",", "\\,").replace(":", "\\:").replace("\"", "\\\"");
+        StringBuilder b = new StringBuilder();
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (c == '\\' || c == ';' || c == ',' || c == ':' || c == '"') b.append('\\');
+            b.append(c);
+        }
+        return b.toString();
     }
 
     public static String digits(String s) {
