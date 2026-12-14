@@ -390,6 +390,120 @@ public final class Kurdish {
         return String.join(" و ", parts);
     }
 
+    // ── number formatting ──
+    /** 2500 → 2,500 (Kurdish digits get the Arabic separator ٬). Decimals are kept. */
+    public static String group(String n) {
+        boolean ku = hasKuDigits(n);
+        String s = toLatinDigits(n).replace(",", "").replace("٬", "").replace('٫', '.').replace(" ", "");
+        String sign = "";
+        if (s.startsWith("-") || s.startsWith("+")) {
+            sign = s.substring(0, 1);
+            s = s.substring(1);
+        }
+        String intPart = s, dec = "";
+        int dot = s.indexOf('.');
+        if (dot >= 0) {
+            intPart = s.substring(0, dot);
+            dec = s.substring(dot);
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < intPart.length(); i++) {
+            if (i > 0 && (intPart.length() - i) % 3 == 0) b.append(ku ? '٬' : ',');
+            b.append(intPart.charAt(i));
+        }
+        String out = sign + b + (ku ? dec.replace('.', '٫') : dec);
+        return ku ? toKuDigits(out) : out;
+    }
+
+    public static String toggleGrouping(String n) {
+        if (n.indexOf(',') >= 0 || n.indexOf('٬') >= 0) return n.replace(",", "").replace("٬", "");
+        return group(n);
+    }
+
+    /** 07501234567 → 0750 123 4567 · 9647501234567 → +964 750 123 4567 */
+    public static String formatPhone(String n) {
+        boolean ku = hasKuDigits(n);
+        String d = toLatinDigits(n).replaceAll("[^0-9]", "");
+        String out;
+        if (d.startsWith("964") && d.length() == 13) out = "+964 " + d.substring(3, 6) + " " + d.substring(6, 9) + " " + d.substring(9);
+        else if (d.length() == 11 && d.startsWith("0")) out = d.substring(0, 4) + " " + d.substring(4, 7) + " " + d.substring(7);
+        else if (d.length() == 10) out = d.substring(0, 3) + " " + d.substring(3, 6) + " " + d.substring(6);
+        else out = d;
+        return ku ? toKuDigits(out) : out;
+    }
+
+    // ── time ──
+    public static String time12(Calendar c, boolean kuDigits) {
+        int h = c.get(Calendar.HOUR);
+        if (h == 0) h = 12;
+        String out = String.format(Locale.ROOT, "%d:%02d", h, c.get(Calendar.MINUTE))
+                + (c.get(Calendar.AM_PM) == Calendar.AM ? " پ.ن" : " د.ن");
+        return kuDigits ? toKuDigits(out) : out;
+    }
+
+    public static String numericDate(Calendar c, boolean kuDigits) {
+        String out = String.format(Locale.ROOT, "%d/%02d/%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+        return kuDigits ? toKuDigits(out) : out;
+    }
+
+    private static final String[] HIJRI = {"موحەڕەم", "سەفەر", "ڕەبیعولئەوەڵ", "ڕەبیعولئاخیر", "جەمادیولئەوەڵ",
+            "جەمادیولئاخیر", "ڕەجەب", "شەعبان", "ڕەمەزان", "شەووال", "زولقەعدە", "زولحیججە"};
+
+    public static String hijriDate(boolean kuDigits) {
+        try {
+            android.icu.util.IslamicCalendar ic = new android.icu.util.IslamicCalendar();
+            ic.setCalculationType(android.icu.util.IslamicCalendar.CalculationType.ISLAMIC_UMALQURA);
+            ic.setTimeInMillis(System.currentTimeMillis());
+            String out = ic.get(android.icu.util.Calendar.DAY_OF_MONTH) + "ی " + HIJRI[ic.get(android.icu.util.Calendar.MONTH)]
+                    + "ی " + ic.get(android.icu.util.Calendar.YEAR) + "ی کۆچی";
+            return kuDigits ? toKuDigits(out) : out;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    public static String daysToNewroz(boolean kuDigits) {
+        Calendar now = Calendar.getInstance();
+        Calendar today = Calendar.getInstance();
+        today.clear();
+        today.set(now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH), 12, 0, 0);
+        Calendar n = Calendar.getInstance();
+        n.clear();
+        n.set(now.get(Calendar.YEAR), Calendar.MARCH, 21, 12, 0, 0);
+        if (n.before(today)) n.set(now.get(Calendar.YEAR) + 1, Calendar.MARCH, 21, 12, 0, 0);
+        long days = Math.round((n.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
+        String out = days == 0 ? "ئەمڕۆ نەورۆزە! 🔥☀️ نەورۆزتان پیرۆز بێت" : days + " ڕۆژ ماوە بۆ نەورۆز 🔥";
+        return kuDigits ? toKuDigits(out) : out;
+    }
+
+    // ── lines ──
+    public static String sortLines(String s) {
+        String[] l = s.split("\n");
+        java.util.Arrays.sort(l, java.text.Collator.getInstance(new Locale("ckb")));
+        return String.join("\n", l);
+    }
+
+    public static String uniqueLines(String s) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>(java.util.Arrays.asList(s.split("\n")));
+        return String.join("\n", set);
+    }
+
+    public static String sentenceCase(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        boolean cap = true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (cap && Character.isLetter(c)) {
+                b.append(Character.toUpperCase(c));
+                cap = false;
+            } else {
+                b.append(c);
+            }
+            if (c == '.' || c == '!' || c == '?' || c == '\n') cap = true;
+        }
+        return b.toString();
+    }
+
     public static String collapseSpaces(String s) {
         return s.replaceAll("[ \\t]{2,}", " ").replaceAll(" +([.,!?،؛؟:])", "$1").trim();
     }

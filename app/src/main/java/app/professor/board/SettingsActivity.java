@@ -61,6 +61,14 @@ public class SettingsActivity extends Activity {
         build();
         if (getIntent() != null && getIntent().getBooleanExtra("pick_bg", false)) pickBackground();
         if (getIntent() != null && getIntent().getBooleanExtra("ask_mic", false)) askMic();
+        if (getIntent() != null && getIntent().getBooleanExtra("ask_location", false)) {
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION}, 43);
+        }
+        if (getIntent() != null && getIntent().getBooleanExtra("my_info", false) && myInfoCard != null) {
+            final View target = myInfoCard;
+            root.post(() -> ((ScrollView) root.getParent()).smoothScrollTo(0, target.getTop()));
+        }
     }
 
     private static final int REQ_BG = 41;
@@ -219,6 +227,7 @@ public class SettingsActivity extends Activity {
         root.removeAllViews();
         shortcutCard = null;
         phraseCard = null;
+        myInfoCard = null;
 
         // header
         LinearLayout head = new LinearLayout(this);
@@ -282,6 +291,7 @@ public class SettingsActivity extends Activity {
                 "🕌 ڕستەی ئایینی ئامادە",
                 "🀄 چینی (پینیین) بە بێ ئینتەرنێت، و ١٧ زمان",
                 "🎤 نووسینی دەنگی، ژمارە بۆ وشەی کوردی، وشەی نهێنیی بەهێز",
+                "🧰 ئامرازەکان بە بەش: دەق، ژمارە (2,500 · دینار · مۆبایل · کۆکردنەوە)، کات و بەروار (کۆچی، کوردی، نەورۆز)، زانیاریی من و 📍 شوێن",
                 "✒ ستایلی کوردی (کـ۪ـوردی، ڪـوردی، ک و ر د...)، چوارچێوەی ناو، و وێنەی نەستەعلیق",
                 "🅱 پیتی قەڵەو و تەنک، قەبارەی پیت، و بۆشایی نێوان دوگمەکان",
                 "☀️ ئاڵای کوردستان وەک ستیکەر لە بەشی ئیمۆجی",
@@ -410,6 +420,9 @@ public class SettingsActivity extends Activity {
         // shortcuts
         buildShortcuts();
 
+        // my own details
+        buildMyInfo();
+
         // my phrases
         buildMyPhrases();
 
@@ -502,6 +515,38 @@ public class SettingsActivity extends Activity {
             saveShortcuts(list);
             buildShortcuts();
         });
+    }
+
+    private LinearLayout myInfoCard;
+
+    private void buildMyInfo() {
+        myInfoCard = card("زانیاریی من");
+        LinearLayout c = myInfoCard;
+        c.addView(text("یەک جار بینووسە؛ لە کیبۆرد ✨ ← «زانیاریی من» بە یەک دەستلێدان دادەنرێن. تەنها لەسەر مۆبایلەکەت دەمێنێتەوە.",
+                12.5f, 0xFF6B776F, false));
+        for (int i = 0; i < MyInfo.KEYS.length; i++) {
+            final String key = MyInfo.KEYS[i];
+            TextView l = text(MyInfo.NAMES[i], 13, 0xFF1F2A22, true);
+            l.setPadding(0, dp(8), 0, 0);
+            c.addView(l);
+            EditText e = new EditText(this);
+            e.setTypeface(font);
+            e.setText(Prefs.s(this, key, ""));
+            e.setTextSize(15);
+            if (key.contains("phone")) e.setInputType(InputType.TYPE_CLASS_PHONE);
+            else if (key.equals("me_email")) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            else if (key.equals("me_address") || key.equals("me_note")) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            e.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
+                @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    Prefs.put(SettingsActivity.this, key, s.toString());
+                }
+            });
+            c.addView(e, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        bigButton(c, "📍 مۆڵەتی شوێن (بۆ ناردنی شوێنی ئێستا)", 0xFF3949AB, v -> requestPermissions(
+                new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 43));
     }
 
     private LinearLayout phraseCard;

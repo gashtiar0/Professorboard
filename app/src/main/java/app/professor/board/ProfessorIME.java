@@ -2237,62 +2237,101 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         ic.endBatchEdit();
     }
 
-    private void showToolsPanel() {
-        commitComposing();
-        LinearLayout box = vbox();
-        panelHeader(box, "ئامرازەکان");
-        ScrollView tsv = new ScrollView(this);
-        LinearLayout body = vbox();
-        body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        body.setPadding(dp(6), dp(2), dp(6), dp(10));
-        tsv.addView(body);
-        box.addView(tsv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+    // ───────── tools panel, in tabs ─────────
+    private static final class Tool {
+        final String name, icon;
+        final Runnable run;
+        final boolean stay;   // stay on the tools panel after running
 
-        TextView st = label(Kurdish.stats(fieldText()), 13, theme.subText);
-        st.setGravity(Gravity.CENTER);
-        st.setPadding(0, dp(4), 0, dp(2));
-        body.addView(st);
+        Tool(String name, String icon, boolean stay, Runnable run) {
+            this.name = name;
+            this.icon = icon;
+            this.stay = stay;
+            this.run = run;
+        }
+    }
 
-        String[] names = {
-                "لاتین ← کوردی", "کوردی ← لاتین", "چاککردنی ك ي ة",
-                "١٢٣ ⇄ 123", "بەرواری کوردی", "بەرواری زایینی",
-                "کاتژمێر", "Aa گەورە / بچووک", "بۆشایی زیادە",
-                "یەک دەست", "کۆپیی هەموو", "سڕینەوەی هەموو",
-                "ژمێرەر =", "ستایلی من ⇄ ئاسایی", "Aa→ئا", "ڕستە ئامادەکان", "ڕێکخستنەکان", "تەلەگرام",
-                "ڕێکخستنی شوێنی پیتەکان", "زیادکردن بۆ ڕستە ئامادەکان", "ڕیزبەندی من ⇄ بنەڕەت", "گەورە / بچووککردنی کیبۆرد",
-                "🎤 نووسینی دەنگی", "ژمارە بۆ وشە", "وشەی نهێنیی بەهێز", "پێچەوانەکردنەوەی دەق", "زمانەکان"
-        };
-        String[] icons = {"translit", "translit", "done", "calc", "sparkle", "sparkle", "gear", "font", "space", "hand", "clip", "trash",
-                "calc", "palette", "translit", "chat", "gear", "send", "keyboard", "chat", "keyboard", "hand", "mic", "calc", "done", "undo", "globe"};
-        Runnable[] acts = {
-                () -> transform(Kurdish::latinToSorani),
-                () -> transform(Kurdish::soraniToLatin),
-                () -> transform(s -> Kurdish.fixArabic(s, pAutoR)),
-                () -> transform(s -> Kurdish.hasKuDigits(s) ? Kurdish.toLatinDigits(s) : Kurdish.toKuDigits(s)),
-                () -> commit(Kurdish.kurdishSolarDate(Calendar.getInstance(), pKuDigits || kurdishScript())),
-                () -> commit(Kurdish.gregorianKurdish(Calendar.getInstance(), pKuDigits || kurdishScript())),
-                () -> commit(Kurdish.timeNow(Calendar.getInstance(), pKuDigits)),
-                () -> transform(Kurdish::cycleCase),
-                () -> transform(Kurdish::collapseSpaces),
-                this::cycleOneHand,
-                () -> {
+    private int toolsTab = 0;
+    private static final String[] TOOL_TABS = {"دەق", "ژمارە", "کات و بەروار", "زانیاریی من", "کیبۆرد"};
+
+    private List<Tool> toolsFor(int tab) {
+        List<Tool> t = new ArrayList<>();
+        switch (tab) {
+            case 0:
+                t.add(new Tool("لاتین ← کوردی", "translit", true, () -> transform(Kurdish::latinToSorani)));
+                t.add(new Tool("کوردی ← لاتین", "translit", true, () -> transform(Kurdish::soraniToLatin)));
+                t.add(new Tool("چاککردنی ك ي ة", "done", true, () -> transform(x -> Kurdish.fixArabic(x, pAutoR))));
+                t.add(new Tool("Aa گەورە / بچووک", "font", true, () -> transform(Kurdish::cycleCase)));
+                t.add(new Tool("پیتی گەورەی ڕستە", "font", true, () -> transform(Kurdish::sentenceCase)));
+                t.add(new Tool("بۆشایی زیادە", "space", true, () -> transform(Kurdish::collapseSpaces)));
+                t.add(new Tool("ڕیزکردنی دێڕەکان", "sparkle", true, () -> transform(Kurdish::sortLines)));
+                t.add(new Tool("سڕینەوەی دێڕی دووبارە", "trash", true, () -> transform(Kurdish::uniqueLines)));
+                t.add(new Tool("پێچەوانەکردنەوە", "undo", true, () -> transform(x -> new StringBuilder(x).reverse().toString())));
+                t.add(new Tool("کۆپیی هەموو", "clip", true, () -> {
                     menuAction(android.R.id.selectAll);
                     menuAction(android.R.id.copy);
                     toast("کۆپی کرا");
-                },
-                () -> {
+                }));
+                t.add(new Tool("سڕینەوەی هەموو", "trash", true, () -> {
                     menuAction(android.R.id.selectAll);
                     commit("");
-                },
-                this::calculate,
-                () -> {
+                }));
+                t.add(new Tool("زیادکردن بۆ ڕستە ئامادەکان", "chat", true, this::addCurrentToPhrases));
+                t.add(new Tool("وشەی نهێنیی بەهێز", "gear", true, this::insertPassword));
+                break;
+            case 1:
+                t.add(new Tool("ژمێرەر =", "calc", true, this::calculate));
+                t.add(new Tool("2500 ⇄ 2,500", "calc", true, () -> numberTool(Kurdish::toggleGrouping)));
+                t.add(new Tool("١٢٣ ⇄ 123", "calc", true, () -> transform(x -> Kurdish.hasKuDigits(x) ? Kurdish.toLatinDigits(x) : Kurdish.toKuDigits(x))));
+                t.add(new Tool("دینار  ٢٬٥٠٠ د.ع", "calc", true, () -> numberTool(x -> Kurdish.group(x) + " د.ع")));
+                t.add(new Tool("دۆلار  $2,500", "calc", true, () -> numberTool(x -> "$" + Kurdish.group(Kurdish.toLatinDigits(x)))));
+                t.add(new Tool("ژمارە بۆ وشە", "edit", true, this::numberToWords));
+                t.add(new Tool("ژمارەی مۆبایل", "chat", true, () -> numberTool(Kurdish::formatPhone)));
+                t.add(new Tool("کۆی ژمارەکان", "calc", true, this::sumNumbers));
+                t.add(new Tool("ڕێژەی سەدی %", "calc", true, () -> numberTool(x -> x + "٪")));
+                t.add(new Tool("ژمارەی هەڕەمەکی", "sparkle", true, () -> {
+                    int n = new java.security.SecureRandom().nextInt(100) + 1;
+                    commit(kurdishScript() ? Kurdish.toKuDigits(String.valueOf(n)) : String.valueOf(n));
+                }));
+                break;
+            case 2: {
+                final boolean kd = pKuDigits || kurdishScript();
+                t.add(new Tool("کاتژمێر ٢٤", "gear", true, () -> commit(Kurdish.timeNow(Calendar.getInstance(), kd))));
+                t.add(new Tool("کاتژمێر ١٢ (پ.ن / د.ن)", "gear", true, () -> commit(Kurdish.time12(Calendar.getInstance(), kd))));
+                t.add(new Tool("بەرواری کوردی", "sparkle", true, () -> commit(Kurdish.kurdishSolarDate(Calendar.getInstance(), kd))));
+                t.add(new Tool("بەرواری زایینی", "sparkle", true, () -> commit(Kurdish.gregorianKurdish(Calendar.getInstance(), kd))));
+                t.add(new Tool("بەرواری کۆچی", "sparkle", true, () -> commit(Kurdish.hijriDate(kd))));
+                t.add(new Tool("بەروار بە ژمارە", "calc", true, () -> commit(Kurdish.numericDate(Calendar.getInstance(), kd))));
+                t.add(new Tool("ڕۆژی هەفتە", "sparkle", true, () -> commit(Kurdish.KU_DAYS[Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1])));
+                t.add(new Tool("بەروار و کات", "gear", true, () -> commit(Kurdish.numericDate(Calendar.getInstance(), kd) + " - " + Kurdish.time12(Calendar.getInstance(), kd))));
+                t.add(new Tool("چەند ڕۆژ بۆ نەورۆز", "sparkle", true, () -> commit(Kurdish.daysToNewroz(kd))));
+                break;
+            }
+            case 3: {
+                String[] keys = MyInfo.KEYS;
+                for (int k = 0; k < keys.length; k++) {
+                    final String v = Prefs.s(this, keys[k], "");
+                    if (!v.trim().isEmpty()) t.add(new Tool(MyInfo.NAMES[k], MyInfo.ICONS[k], true, () -> commit(v)));
+                }
+                t.add(new Tool("📍 شوێنی ئێستام", "globe", true, this::insertLocation));
+                t.add(new Tool("دەستکاریی زانیارییەکانم", "edit", false, () -> openSettingsExtra("my_info")));
+                break;
+            }
+            default:
+                t.add(new Tool("ستایلی من ⇄ ئاسایی", "palette", true, () -> {
                     setStyleNormal(!styleNormal);
                     toast(styleNormal ? "ستایلی ئاسایی" : "ستایلی خۆت");
-                },
-                this::toggleTranslit,
-                () -> showPhrases(1),
-                this::openSettings,
-                () -> {
+                }));
+                t.add(new Tool("Aa→ئا", "translit", false, this::toggleTranslit));
+                t.add(new Tool("🎤 نووسینی دەنگی", "mic", false, this::startVoice));
+                t.add(new Tool("زمانەکان", "globe", false, this::showLanguages));
+                t.add(new Tool("ڕستە ئامادەکان", "chat", false, () -> showPhrases(1)));
+                t.add(new Tool("ڕێکخستنی شوێنی پیتەکان", "keyboard", false, this::startLayoutEdit));
+                t.add(new Tool("ڕیزبەندی من ⇄ بنەڕەت", "keyboard", false, this::toggleMyLayout));
+                t.add(new Tool("گەورە / بچووککردن", "hand", false, this::startResize));
+                t.add(new Tool("یەک دەست", "hand", true, this::cycleOneHand));
+                t.add(new Tool("ڕێکخستنەکان", "gear", false, this::openSettings));
+                t.add(new Tool("تەلەگرام", "send", false, () -> {
                     Intent tg = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/professorkurdish"));
                     tg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     try {
@@ -2300,32 +2339,81 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                     } catch (Exception e) {
                         toast("t.me/professorkurdish");
                     }
-                },
-                this::startLayoutEdit,
-                this::addCurrentToPhrases,
-                this::toggleMyLayout,
-                this::startResize,
-                this::startVoice,
-                this::numberToWords,
-                this::insertPassword,
-                () -> transform(x -> new StringBuilder(x).reverse().toString()),
-                this::showLanguages
-        };
+                }));
+                break;
+        }
+        return t;
+    }
+
+    private void showToolsPanel() {
+        commitComposing();
+        LinearLayout box = vbox();
+        panelHeader(box, "ئامرازەکان");
+
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout tabs = hbox();
+        tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        tabs.setPadding(dp(8), dp(6), dp(8), dp(4));
+        hs.addView(tabs);
+        for (int i = 0; i < TOOL_TABS.length; i++) {
+            final int ti = i;
+            boolean on = i == toolsTab;
+            TextView tv = label(TOOL_TABS[i], 14, on ? 0xFFFFFFFF : theme.text);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(16), 0, dp(16), 0);
+            tv.setBackground(rounded(on ? theme.accent : theme.key, 17));
+            tv.setOnClickListener(v -> {
+                toolsTab = ti;
+                showToolsPanel();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, dp(34));
+            lp.setMargins(dp(4), 0, dp(4), 0);
+            tabs.addView(tv, lp);
+        }
+        box.addView(hs, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout body = vbox();
+        body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        body.setPadding(dp(6), 0, dp(6), dp(10));
+        sv.addView(body);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+
+        if (toolsTab == 0) {
+            TextView st = label(Kurdish.stats(fieldText()), 12.5f, theme.subText);
+            st.setGravity(Gravity.CENTER);
+            st.setPadding(0, dp(4), 0, dp(2));
+            body.addView(st);
+        }
+        if (toolsTab == 3 && MyInfo.isEmpty(this)) {
+            TextView n = label("ناو، ژمارە، ئیمەیڵ، ناونیشان و لینکەکانت یەک جار بنووسە، پاشان بە یەک دەستلێدان دایانبنێ.", 12.5f, theme.subText);
+            n.setGravity(Gravity.CENTER);
+            n.setPadding(dp(8), dp(6), dp(8), dp(4));
+            body.addView(n);
+        }
+        if (toolsTab == 1 || toolsTab == 0) {
+            TextView h = label("ئەگەر شتێک هەڵبژێریت تەنها ئەو دەگۆڕێت", 11.5f, theme.subText);
+            h.setGravity(Gravity.CENTER);
+            body.addView(h);
+        }
+
+        List<Tool> list = toolsFor(toolsTab);
         LinearLayout row = null;
-        for (int i = 0; i < names.length; i++) {
+        for (int i = 0; i < list.size(); i++) {
+            final Tool tool = list.get(i);
             if (i % 3 == 0) {
                 row = hbox();
-                body.addView(row, new LinearLayout.LayoutParams(MATCH, dp(82)));
+                body.addView(row, new LinearLayout.LayoutParams(MATCH, dp(84)));
             }
-            final Runnable a = acts[i];
-            final boolean leaves = i >= 14 && i != 19;
-            View b = tile(names[i], null, theme.key, theme.text, 13.5f, v -> {
-                a.run();
-                if (!leaves && panel != null) showToolsPanel();
+            View b = tile(tool.name, null, theme.key, theme.text, 13.5f, v -> {
+                tool.run.run();
+                if (tool.stay && panel != null) showToolsPanel();
             });
-            if (icons[i] != null) {
+            if (tool.icon != null) {
                 LinearLayout tl = (LinearLayout) b;
-                IconView iv = new IconView(this, icons[i], theme.accent);
+                IconView iv = new IconView(this, tool.icon, theme.accent);
                 iv.setClickable(false);
                 LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(32), dp(30));
                 ilp.setMargins(0, 0, 0, dp(4));
@@ -2335,7 +2423,126 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
             lp.setMargins(dp(4), dp(4), dp(4), dp(4));
             row.addView(b, lp);
         }
+        if (row != null) {
+            for (int k = list.size() % 3; k != 0 && k < 3; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        }
         showPanel(box);
+    }
+
+    private void openSettingsExtra(String extra) {
+        Intent i = new Intent(this, SettingsActivity.class);
+        i.putExtra(extra, true);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
+    /** Runs f on the selected text's numbers, or on the number just before the cursor. */
+    private void numberTool(Function<String, String> f) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        commitComposing();
+        CharSequence sel = ic.getSelectedText(0);
+        java.util.regex.Pattern num = java.util.regex.Pattern.compile("[+]?[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬.٫ ]*[0-9٠-٩۰-۹]|[0-9٠-٩۰-۹]");
+        if (sel != null && sel.length() > 0) {
+            java.util.regex.Matcher m = num.matcher(sel);
+            StringBuffer sb = new StringBuffer();
+            boolean any = false;
+            while (m.find()) {
+                any = true;
+                m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(f.apply(m.group().trim())));
+            }
+            m.appendTail(sb);
+            if (!any) {
+                toast("هیچ ژمارەیەک لە هەڵبژاردنەکەدا نییە");
+                return;
+            }
+            ic.commitText(sb.toString(), 1);
+            return;
+        }
+        String before = str(ic.getTextBeforeCursor(40, 0));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([+]?[0-9٠-٩۰-۹][0-9٠-٩۰-۹,٬.٫ ]*)$").matcher(before);
+        if (!m.find()) {
+            toast("سەرەتا ژمارەکە بنووسە، نموونە: ٢٥٠٠");
+            return;
+        }
+        String raw = m.group(1);
+        String trimmed = raw.replaceAll("\\s+$", "");
+        ic.deleteSurroundingText(raw.length(), 0);
+        ic.commitText(f.apply(trimmed) + raw.substring(trimmed.length()), 1);
+    }
+
+    private void sumNumbers() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        CharSequence sel = ic.getSelectedText(0);
+        String src = sel != null && sel.length() > 0 ? sel.toString() : fieldText();
+        java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+        int count = 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("-?[0-9]+(?:[.][0-9]+)?").matcher(
+                Kurdish.toLatinDigits(src).replace(",", "").replace("٬", "").replace('٫', '.'));
+        while (m.find()) {
+            sum = sum.add(new java.math.BigDecimal(m.group()));
+            count++;
+        }
+        if (count == 0) {
+            toast("هیچ ژمارەیەک نەدۆزرایەوە");
+            return;
+        }
+        String out = Kurdish.group(sum.stripTrailingZeros().toPlainString());
+        if (Kurdish.hasKuDigits(src)) out = Kurdish.toKuDigits(out);
+        if (sel != null && sel.length() > 0) ic.commitText(sel + " = " + out, 1);
+        else commit("\nکۆ: " + out);
+    }
+
+    // ── current location (offline GPS; written as a map link) ──
+    private void insertLocation() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            openSettingsExtra("ask_location");
+            toast("مۆڵەتی شوێن بدە، پاشان دووبارە هەوڵ بدەرەوە");
+            return;
+        }
+        android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) return;
+        android.location.Location best = null;
+        try {
+            for (String p : lm.getProviders(true)) {
+                android.location.Location l = lm.getLastKnownLocation(p);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+        } catch (SecurityException ignored) {
+        }
+        if (best != null && System.currentTimeMillis() - best.getTime() < 10 * 60 * 1000) {
+            commitLocation(best);
+            return;
+        }
+        toast("شوێنەکەت دەدۆزرێتەوە...");
+        String provider = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
+                ? android.location.LocationManager.GPS_PROVIDER : android.location.LocationManager.NETWORK_PROVIDER;
+        final android.location.Location fallback = best;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                lm.getCurrentLocation(provider, null, getMainExecutor(), loc -> {
+                    if (loc != null) commitLocation(loc);
+                    else if (fallback != null) commitLocation(fallback);
+                    else toast("شوێن نەدۆزرایەوە، GPS ـەکەت هەڵبکە");
+                });
+            } else {
+                lm.requestSingleUpdate(provider, new android.location.LocationListener() {
+                    @Override public void onLocationChanged(android.location.Location loc) { commitLocation(loc); }
+                    @Override public void onStatusChanged(String p, int s, android.os.Bundle b) {}
+                    @Override public void onProviderEnabled(String p) {}
+                    @Override public void onProviderDisabled(String p) {}
+                }, android.os.Looper.getMainLooper());
+            }
+        } catch (Exception e) {
+            if (fallback != null) commitLocation(fallback);
+            else toast("شوێن نەدۆزرایەوە، GPS ـەکەت هەڵبکە");
+        }
+    }
+
+    private void commitLocation(android.location.Location l) {
+        commit(String.format(Locale.ROOT, "📍 https://maps.google.com/?q=%.6f,%.6f", l.getLatitude(), l.getLongitude()));
     }
 
     // ── calculator ──
