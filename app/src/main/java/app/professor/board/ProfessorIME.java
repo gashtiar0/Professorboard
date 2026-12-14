@@ -1143,6 +1143,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         addTool(pill, "font", v -> showFonts(), anyFancy());
         addTool(pill, "emoji", v -> openEmoji(), false);
         addTool(pill, "chat", v -> showPhrases(1), false);
+        addTool(pill, "scan", v -> showBarcodePanel(0), false);
         addTool(pill, "translit", v -> toggleTranslit(), translit);
         addTool(pill, "sparkle", v -> showToolsPanel(), false);
     }
@@ -2325,6 +2326,7 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
                 break;
             }
             case 3:
+                t.add(new Tool("هەموو ئامرازەکانی بارکۆد", "qr", false, () -> showBarcodePanel(0)));
                 t.add(new Tool("سکانی بارکۆد / QR بە کامێرا", "scan", false, () -> openScan("camera")));
                 t.add(new Tool("سکان لە وێنە", "scan", false, () -> openScan("image")));
                 t.add(new Tool("QR لە دەقەکە", "qr", true, () -> makeCode("qr")));
@@ -2909,16 +2911,268 @@ public class ProfessorIME extends InputMethodService implements KeyboardView.Lis
         sendCode(text, type, type.equals("qr") ? "QR" : "بارکۆد");
     }
 
+    private boolean codeSave;   // save to gallery instead of sending
+
     private void sendCode(String text, String type, String label) {
         try {
             android.graphics.Bitmap b = Codes.make(text, type);
             if (b == null) {
-                toast("بارکۆد تەنها پیت و ژمارەی ئینگلیزی وەردەگرێت؛ QR بەکاربهێنە");
+                int i = java.util.Arrays.asList(Codes.IDS).indexOf(type);
+                toast("ئەم دەقە بۆ " + (i >= 0 ? Codes.NAMES[i] : type) + " ناگونجێت" + (i >= 0 ? " (" + Codes.HINTS[i] + ")" : ""));
                 return;
             }
-            sendBitmap(b, type, label);
+            if (codeSave) saveToGallery(b, type);
+            else sendBitmap(b, type, label);
         } catch (Exception e) {
             toast("دروستکردن سەرکەوتوو نەبوو");
         }
+    }
+
+    private void saveToGallery(android.graphics.Bitmap b, String name) {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            toast("پاشەکەوتکردن لەم وەشانەی ئەندرۆیددا نییە، دەنێردرێت");
+            sendBitmap(b, name, name);
+            return;
+        }
+        try {
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "Professorboard_" + name + "_" + System.currentTimeMillis() + ".png");
+            v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+            v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Professorboard");
+            android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) throw new Exception();
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
+            }
+            toast("لە گالەری پاشەکەوت کرا ✓ (Pictures/Professorboard)");
+        } catch (Exception e) {
+            toast("پاشەکەوتکردن سەرکەوتوو نەبوو");
+        }
+    }
+
+    // ── barcode centre: scan, make, ready QR, history ──
+    private static final String[] BC_TABS = {"سکان", "دروستکردن", "QR ی ئامادە", "مێژووی سکان"};
+
+    private void showBarcodePanel(int tab) {
+        commitComposing();
+        LinearLayout box = vbox();
+        LinearLayout head = panelHeader(box, "بارکۆد و QR");
+        TextView mode = label(codeSave ? "📥 پاشەکەوت" : "📤 ناردن", 13, 0xFFFFFFFF);
+        mode.setGravity(Gravity.CENTER);
+        mode.setPadding(dp(12), 0, dp(12), 0);
+        mode.setBackground(rounded(theme.accent, 14));
+        mode.setOnClickListener(v -> {
+            codeSave = !codeSave;
+            showBarcodePanel(tab);
+        });
+        head.addView(mode, new LinearLayout.LayoutParams(WRAP, dp(32)));
+
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout tabs = hbox();
+        tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        tabs.setPadding(dp(8), dp(6), dp(8), dp(4));
+        hs.addView(tabs);
+        for (int i = 0; i < BC_TABS.length; i++) {
+            final int ti = i;
+            boolean on = i == tab;
+            TextView tv = label(BC_TABS[i], 14, on ? 0xFFFFFFFF : theme.text);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(16), 0, dp(16), 0);
+            tv.setBackground(rounded(on ? theme.accent : theme.key, 17));
+            tv.setOnClickListener(v -> showBarcodePanel(ti));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, dp(34));
+            lp.setMargins(dp(4), 0, dp(4), 0);
+            tabs.addView(tv, lp);
+        }
+        box.addView(hs, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout body = vbox();
+        body.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        body.setPadding(dp(6), 0, dp(6), dp(10));
+        sv.addView(body);
+        box.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1));
+
+        List<Tool> list = new ArrayList<>();
+        String hint = null;
+        if (tab == 0) {
+            hint = "ئەوەی سکان دەکرێت لە خانەی نووسین دادەنرێت، کۆپی دەکرێت، و لە مێژوودا دەمێنێتەوە.";
+            list.add(new Tool("سکان بە کامێرا", "scan", false, () -> openScan("camera")));
+            list.add(new Tool("سکانی چەند دانە بە دوای یەک", "scan", false, () -> openScan("multi")));
+            list.add(new Tool("سکان لە وێنە / سکرینشۆت", "scan", false, () -> openScan("image")));
+            final boolean auto = Prefs.b(this, "scan_auto_open", false);
+            list.add(new Tool((auto ? "✓ " : "") + "کردنەوەی خۆکاری لینک", "globe", true,
+                    () -> Prefs.put(this, "scan_auto_open", !auto)));
+            list.add(new Tool("دوایین سکان", "clip", false, () -> showBarcodePanel(3)));
+        } else if (tab == 1) {
+            hint = "دەقەکە بنووسە یان هەڵیبژێرە، پاشان جۆری بارکۆدەکە هەڵبژێرە.";
+            for (int i = 0; i < Codes.IDS.length; i++) {
+                final String id = Codes.IDS[i];
+                final String nm = Codes.NAMES[i];
+                list.add(new Tool(nm + "\n" + Codes.HINTS[i], i == 0 || i >= 9 ? "qr" : "scan", true, () -> {
+                    String text = fieldText().trim();
+                    if (text.isEmpty()) {
+                        toast("سەرەتا دەقەکە بنووسە");
+                        return;
+                    }
+                    sendCode(text, id, nm);
+                }));
+            }
+        } else if (tab == 2) {
+            hint = "زانیارییەکە بنووسە (یان هەڵیبژێرە)، پاشان دوگمەکە دابگرە. وای‌فای: ناو و وشەی نهێنی بە بۆشایی یان کۆما جیا بکەرەوە.";
+            list.add(new Tool("وای‌فای", "globe", true, () -> {
+                String w = Codes.wifi(fieldText());
+                if (w == null) toast("نموونە: MyWifi 12345678");
+                else sendCode(w, "qr", "Wi-Fi");
+            }));
+            list.add(new Tool("لینک / ماڵپەڕ", "globe", true, () -> {
+                String u = fieldText().trim();
+                if (!u.matches("(?i)^[a-z]+://.*")) u = "https://" + u;
+                sendCode(u, "qr", "Link");
+            }));
+            list.add(new Tool("پەیوەندی (تەلەفۆن)", "chat", true, () -> {
+                String d = Codes.digits(fieldText());
+                if (d.isEmpty()) toast("ژمارەکە بنووسە");
+                else sendCode("tel:" + d, "qr", "Phone");
+            }));
+            list.add(new Tool("واتسئەپ", "chat", true, () -> {
+                String w = Codes.whatsapp(fieldText());
+                if (w == null) toast("ژمارەکە بنووسە");
+                else sendCode(w, "qr", "WhatsApp");
+            }));
+            list.add(new Tool("نامەی SMS", "chat", true, () -> {
+                String[] p = fieldText().trim().split("\\s+", 2);
+                String d = p.length > 0 ? Codes.digits(p[0]) : "";
+                if (d.isEmpty()) toast("نموونە: 07501234567 سڵاو");
+                else sendCode("SMSTO:" + d + ":" + (p.length > 1 ? p[1] : ""), "qr", "SMS");
+            }));
+            list.add(new Tool("ئیمەیڵ", "send", true, () -> {
+                String e = fieldText().trim();
+                if (!e.contains("@")) toast("ئیمەیڵەکە بنووسە");
+                else sendCode("mailto:" + e, "qr", "Email");
+            }));
+            list.add(new Tool("کارتی من (vCard)", "qr", true, () -> {
+                String v = MyInfo.vcard(this);
+                if (v == null) toast("سەرەتا لە ڕێکخستنەکان «زانیاریی من» پڕ بکەرەوە");
+                else sendCode(v, "qr", "vCard");
+            }));
+            list.add(new Tool("تەلەگرام", "send", true, () -> {
+                String t = fieldText().trim().replace("@", "");
+                sendCode(t.isEmpty() ? "https://t.me/professorkurdish" : (t.startsWith("http") ? t : "https://t.me/" + t), "qr", "Telegram");
+            }));
+            list.add(new Tool("دەقی ئاسایی", "edit", true, () -> makeCode("qr")));
+        }
+
+        if (hint != null) {
+            TextView h = label(hint, 12, theme.subText);
+            h.setGravity(Gravity.CENTER);
+            h.setPadding(dp(8), dp(6), dp(8), dp(4));
+            body.addView(h);
+        }
+
+        if (tab == 3) {
+            org.json.JSONArray arr;
+            try {
+                arr = new org.json.JSONArray(Prefs.s(this, ScanActivity.HISTORY, "[]"));
+            } catch (Exception e) {
+                arr = new org.json.JSONArray();
+            }
+            if (arr.length() == 0) body.addView(note("هێشتا هیچ شتێک سکان نەکراوە."));
+            else {
+                TextView clear = label("سڕینەوەی مێژوو", 13, theme.accent);
+                clear.setPadding(dp(8), dp(8), dp(8), dp(4));
+                clear.setOnClickListener(v -> {
+                    Prefs.put(this, ScanActivity.HISTORY, "[]");
+                    showBarcodePanel(3);
+                });
+                body.addView(clear);
+            }
+            java.text.DateFormat df = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                final String text = o.optString("t");
+                LinearLayout card = vbox();
+                card.setBackground(tileBg(theme.key));
+                card.setPadding(dp(12), dp(8), dp(12), dp(6));
+                TextView meta = label(o.optString("f") + "  ·  " + df.format(new java.util.Date(o.optLong("d"))), 11, theme.subText);
+                card.addView(meta);
+                TextView tv = label(text, 15, theme.text);
+                tv.setMaxLines(3);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+                tv.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                card.addView(tv);
+                LinearLayout actions = hbox();
+                actions.setPadding(0, dp(6), 0, 0);
+                addAction(actions, "دانان", () -> commit(text));
+                addAction(actions, "کۆپی", () -> {
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("scan", text));
+                    toast("کۆپی کرا ✓");
+                });
+                if (text.matches("(?i)^(https?://|www\\.)\\S+$")) {
+                    addAction(actions, "کردنەوە", () -> {
+                        try {
+                            Intent it = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(text.startsWith("www") ? "https://" + text : text));
+                            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(it);
+                        } catch (Exception e) {
+                            toast("ناکرێتەوە");
+                        }
+                    });
+                }
+                addAction(actions, "QR", () -> sendCode(text, "qr", "QR"));
+                card.addView(actions);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                body.addView(card, lp);
+            }
+            showPanel(box);
+            return;
+        }
+
+        LinearLayout row = null;
+        int cols = tab == 1 ? 2 : 3;
+        for (int i = 0; i < list.size(); i++) {
+            final Tool tool = list.get(i);
+            if (i % cols == 0) {
+                row = hbox();
+                body.addView(row, new LinearLayout.LayoutParams(MATCH, dp(tab == 1 ? 76 : 84)));
+            }
+            View b = tile(tool.name, null, theme.key, theme.text, 13.5f, v -> {
+                tool.run.run();
+                if (tool.stay && panel != null) showBarcodePanel(tab);
+            });
+            if (tool.icon != null) {
+                LinearLayout tl = (LinearLayout) b;
+                IconView iv = new IconView(this, tool.icon, theme.accent);
+                iv.setClickable(false);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(28), dp(26));
+                ilp.setMargins(0, 0, 0, dp(2));
+                tl.addView(iv, 0, ilp);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(b, lp);
+        }
+        if (row != null) {
+            for (int k = list.size() % cols; k != 0 && k < cols; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        }
+        showPanel(box);
+    }
+
+    private void addAction(LinearLayout row, String name, Runnable r) {
+        TextView a = label(name, 13, theme.accent);
+        a.setGravity(Gravity.CENTER);
+        a.setPadding(dp(12), dp(4), dp(12), dp(4));
+        a.setBackground(rounded(theme.special, 12));
+        a.setOnClickListener(v -> {
+            onFeedback();
+            r.run();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, dp(30));
+        lp.setMargins(0, 0, dp(6), 0);
+        row.addView(a, lp);
     }
 }

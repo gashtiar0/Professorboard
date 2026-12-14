@@ -25,12 +25,16 @@ import java.util.Map;
 /** Scans a barcode / QR code with the camera (Google code scanner) or from a picture (ZXing). */
 public class ScanActivity extends Activity {
     public static final String PENDING = "pending_scan";
+    public static final String HISTORY = "scan_history";
+    private final java.util.ArrayList<String> multi = new java.util.ArrayList<>();
+    private boolean multiMode;
     private static final int REQ_IMAGE = 51;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         String mode = getIntent() != null ? getIntent().getStringExtra("mode") : "camera";
+        multiMode = "multi".equals(mode);
         if ("image".equals(mode)) pickImage();
         else scanCamera();
     }
@@ -39,8 +43,23 @@ public class ScanActivity extends Activity {
         try {
             GmsBarcodeScanner s = GmsBarcodeScanning.getClient(this);
             s.startScan()
-                    .addOnSuccessListener(code -> done(code.getRawValue()))
-                    .addOnCanceledListener(this::finish)
+                    .addOnSuccessListener(code -> {
+                        String v = code.getRawValue();
+                        if (multiMode) {
+                            if (v != null && !v.isEmpty()) {
+                                multi.add(v);
+                                addHistory(this, v, fmt(code.getFormat()));
+                                Toast.makeText(this, "✓ " + multi.size() + " — دانەی دواتر سکان بکە، یان بگەڕێوە بۆ تەواوکردن", Toast.LENGTH_SHORT).show();
+                            }
+                            scanCamera();
+                        } else {
+                            done(v, fmt(code.getFormat()));
+                        }
+                    })
+                    .addOnCanceledListener(() -> {
+                        if (multiMode && !multi.isEmpty()) finishMulti();
+                        else finish();
+                    })
                     .addOnFailureListener(e -> {
                         Toast.makeText(this, "کامێرای سکان ئامادە نییە، لە وێنەوە سکان بکە", Toast.LENGTH_LONG).show();
                         pickImage();
@@ -88,17 +107,70 @@ public class ScanActivity extends Activity {
             Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
             hints.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
             Result r = new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(w, h, px))), hints);
-            done(r.getText());
+            done(r.getText(), r.getBarcodeFormat().toString());
         } catch (Exception e) {
             Toast.makeText(this, "هیچ بارکۆد یان QR ـێک لەم وێنەیەدا نەدۆزرایەوە", Toast.LENGTH_LONG).show();
             finish();
         }
     }
 
-    private void done(String text) {
+    private static String fmt(int f) {
+        switch (f) {
+            case 256: return "QR";
+            case 1: return "Code 128";
+            case 2: return "Code 39";
+            case 4: return "Code 93";
+            case 8: return "Codabar";
+            case 16: return "Data Matrix";
+            case 32: return "EAN-13";
+            case 64: return "EAN-8";
+            case 128: return "ITF";
+            case 512: return "UPC-A";
+            case 1024: return "UPC-E";
+            case 2048: return "PDF417";
+            case 4096: return "Aztec";
+            default: return "Barcode";
+        }
+    }
+
+    /** Keeps the last 60 scans (newest first) as a JSON list. */
+    public static void addHistory(android.content.Context c, String text, String format) {
+        try {
+            org.json.JSONArray old = new org.json.JSONArray(Prefs.s(c, HISTORY, "[]"));
+            org.json.JSONArray n = new org.json.JSONArray();
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("t", text);
+            o.put("f", format);
+            o.put("d", System.currentTimeMillis());
+            n.put(o);
+            for (int i = 0; i < old.length() && n.length() < 60; i++) {
+                if (!text.equals(old.getJSONObject(i).optString("t"))) n.put(old.getJSONObject(i));
+            }
+            Prefs.put(c, HISTORY, n.toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void finishMulti() {
+        String all = android.text.TextUtils.join("\n", multi);
+        Prefs.put(this, PENDING, all);
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("scan", all));
+        Toast.makeText(this, multi.size() + " دانە سکان کران ✓ و کۆپی کران", Toast.LENGTH_LONG).show();
+        finish();
+    }
+
+    private void done(String text, String format) {
         if (text == null || text.isEmpty()) {
             finish();
             return;
+        }
+        addHistory(this, text, format);
+        if (Prefs.b(this, "scan_auto_open", false) && text.matches("(?i)^https?://\\S+$")) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(text)));
+            } catch (Exception ignored) {
+            }
         }
         Prefs.put(this, PENDING, text);
         ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
